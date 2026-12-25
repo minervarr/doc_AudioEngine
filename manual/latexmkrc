@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# latexmk configuration for this apa7x starter: LuaLaTeX + biber.
+# Output goes to build/ (override with the environment variable APAX_OUT).
+use Cwd qw(abs_path);
+use File::Basename qw(dirname);
+use File::Path qw(make_path);
+
+@default_files = ('main.tex');  # README.tex is documentation, not part of the paper
+$pdf_mode = 4;      # lualatex
+$bibtex_use = 2;    # run biber, delete .bbl on clean
+$out_dir = $ENV{'APAX_OUT'} // 'build';
+$lualatex = 'lualatex -interaction=nonstopmode -halt-on-error -file-line-error %O %S';
+
+# Find the class in ../../tex (inside the apa7x repository). If apa7x is installed in TEXMFHOME, or
+# scripts/new-paper.sh rewrote the path below, the class is found anyway; a missing folder is harmless.
+my $apax_tex = '/home/nerio/code/minervarr/latexApaSeveTemplate/tex';
+ensure_path('TEXINPUTS', "$apax_tex//");
+
+# The shared luaotfload cache (*.luc) changes between runs; ignore it when deciding on reruns.
+$hash_calc_ignore_pattern{'luc'} = '^';
+
+# \include writes chapters/<name>.aux below the output folder; latexmk does not create it.
+make_path("$out_dir/chapters");

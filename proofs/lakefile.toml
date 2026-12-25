@@ -1,0 +1,5 @@
+name = "ae_proofs"
+defaultTargets = ["AeProofs"]
+
+[[lean_lib]]
+name = "AeProofs"

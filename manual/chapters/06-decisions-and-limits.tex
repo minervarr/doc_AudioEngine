@@ -1,0 +1,121 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Decisions and Limits}\label{ch:decisions}
+
+This chapter records what was decided and why, which decisions this documentation work added, what the engine does not do, and where the repository's own documents disagree with its code. It is deliberately plain.
+
+\section{Decisions of the Author}
+
+Table~\ref{tab:author-decisions} lists the architectural decisions that \texttt{CLAUDE.md} calls agreed and not to be drifted from, each with the place in the code where it can be seen.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{1.55in}L{2.7in}L{1.3in}@{}}{Architectural Decisions of the Author and Where They Show in the Code}{tab:author-decisions}
+  \toprule
+  \stubhead{Decision} & Reason given in the repository & Seen in \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  The core includes no operating-system, Java, or third-party header. & One platform-agnostic core, with every platform an equal peer. & \texttt{core/\allowbreak }, target \texttt{ae\_core} \\
+  \addlinespace
+  Each backend is the only includer of its library. & A library can be replaced without touching the others. & \texttt{backends/\allowbreak *} \\
+  \addlinespace
+  The shipped product is a flat C interface with an opaque handle and integer result codes. & It does not depend on a compiler's C++ ABI, and it is easy to bind from Java, C\#, or generated code. & \texttt{api/\allowbreak include/\allowbreak audio\_engine.h} \\
+  \addlinespace
+  No Java in the engine. & Java exists only in the consuming application. & \texttt{platform/\allowbreak android/\allowbreak } \\
+  \addlinespace
+  No fused multiply-add on the signal path, and never \texttt{-ffast-math}. & The same input must give the same bits on ARM and on x86; the NEON equalizer once used a fused instruction and diverged. & Comments in \texttt{eq\_processor.h}; \texttt{dsp\_null\_test} \\
+  \addlinespace
+  FLAC and MP3 are decoded by vendored libraries, not by the system. & Some phones have no FLAC decoder, and a per-device decoder would make ``bit-perfect everywhere'' depend on the handset. & \texttt{make\_decoder} in \texttt{api/\allowbreak src/\allowbreak audio\_engine.cpp} \\
+  \addlinespace
+  JACK means the real jack2 library, never the PipeWire one. & The backend expects a real server. & Root \texttt{CMake\allowbreak Lists.txt} \\
+  \addlinespace
+  The Bluetooth backend owns its own media endpoint. & A sound server would resample, mix, and attenuate before its own encoder saw the samples. & \texttt{bluez\_endpoint.h} \\
+  \addlinespace
+  Android ships 64-bit libraries only. & The store requires them, and it avoids a quirk of libFLAC on 32 bits. & \texttt{CLAUDE.md}, phase 2.5 \\
+  \addlinespace
+  Only libmpg123 and libmp3lame are compiled, never the command-line programs. & Licenses: the command-line tools are under the GPL. & \texttt{manifest.json} \\
+  \addlinespace
+  Windows is parked. & Phase 3 of the plan; the folder holds only a README. & \texttt{backends/\allowbreak wasapi/\allowbreak README.md} \\
+\end{apalongtable}
+
+\section{The Same Engine in Several Applications}
+
+The repository holds the same engine copied into several applications of the author's workspace (five checkouts counted on 2026-12-24: camera\_without\_blood, Matrix\_Player, simpleClock, VideoPlayer, whisper\_ui\_cpp). This is declared and it is a decision: the copies were \emph{not} unified into one shared library, and this documentation work did not unify them. Three consequences follow, and they are the cost of the decision.
+\begin{itemize}
+  \item A fix to the engine in this repository does not reach the other copies by itself. Each copy has to receive it.
+  \item Nothing in the repository checks that the copies are equal. A copy can drift from this one without any test failing here.
+  \item This manual, its test catalogue, and its baseline describe \emph{this} copy only. The numbers of Chapter~\ref{ch:catalogue} say nothing about the others.
+\end{itemize}
+
+\section{Decisions Added by This Documentation Work}
+
+Table~\ref{tab:claude-decisions} lists the choices made while the tests were registered and this manual was written. They are all reversible.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{0.9in}L{3.1in}L{1.55in}@{}}{Decisions Deduced While Testing and Documenting}{tab:claude-decisions}
+  \toprule
+  \stubhead{Date} & Decision and reason & How to reverse it \\
+  \midrule
+  2026-12-24 & The two undefined-behaviour findings of Chapter~\ref{ch:formal} were fixed by clamping, not by rejecting: \texttt{Requantizer::process} treats a bit depth below 1 as 1 (as it already treated \texttt{channels} $\le 0$ as 1), and \texttt{RingBuffer} treats capacity 0 as 1. The core headers use no exceptions and no assert, and the two methods are called from real-time code, so a throw is not acceptable. Every existing caller passes a larger value and is unchanged. & Remove the clamp line in \texttt{requantize.h} (line 74) and the \texttt{capacity > 0 ? capacity : 1} in \texttt{ring\_buffer.h} (line 26). \\
+  \addlinespace
+  \endhead
+  \bottomrule
+  \endfoot
+  2026-12-24 & The four test programs were registered with CTest inside the existing Debug-only block, with a timeout of 600 s and the skip code 77, because \texttt{CLAUDE.md} said there was no CTest. & Remove the loop of \texttt{add\_\allowbreak test} in the root \texttt{CMake\allowbreak Lists.txt}. \\
+  \addlinespace
+  2026-12-24 & The submodule folders and the MP3 sources were copied read-only from the author's tree into the working clone, because no network was used; the stale git files that came with the copies were removed from the clone. & Delete the copies and run the two fetch commands of Chapter~\ref{ch:building}. \\
+  \addlinespace
+  2026-12-24 & The catalogue checker lists, as a test, any code-font name that ends in \texttt{\_test}, \texttt{\_bench}, or \texttt{\_check}, because the engine's tests share no prefix. & Edit the pattern in \texttt{tools/\allowbreak check\_test\_catalog.py}. \\
+  \addlinespace
+  2026-12-24 & The manual follows the code where the older documents disagree, and lists the disagreements below. The stale files were not edited, because this work owned only the manual and the checker. & Edit the listed files. \\
+\end{apalongtable}
+
+\section{Known Limits}
+
+Table~\ref{tab:limits} lists what the engine does not do, what was not verified, and where the evidence is thin.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{1.2in}L{3.2in}L{1.15in}@{}}{Known Limits and Work Not Done}{tab:limits}
+  \toprule
+  \stubhead{Area} & Limit & Source \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  Resampling & The engine has no resampler. It asks the sink for the file's rate and does not convert it (the ALSA sink may be granted the nearest rate the hardware offers, and a sink that refuses makes \texttt{play} fail). The only rate arithmetic is the nominal frames per packet of the USB driver. & Search of the code \\
+  \addlinespace
+  The C interface & \texttt{ae\_engine\_create} and the switch to the speaker always build an AAudio sink, so the C interface works only where AAudio and MediaCodec exist. On Linux the engine is used through its C++ classes. & Chapter~\ref{ch:api} \\
+  \addlinespace
+  State \texttt{PREPARED} & The type has the value, but the engine never sets it. & \texttt{engine.cpp} \\
+  \addlinespace
+  Quantizer not wired & \texttt{Requantizer}, the intended single word-length reduction, is called by no product code, and neither are the deprecated quantizers of \texttt{dither.h}. The sinks convert with their own code: the AAudio sink dithers with the generator of \texttt{audio\_convert.h}, and the USB driver packs with \texttt{usb\_pack.h} and its own writers. & Search of the code \\
+  \addlinespace
+  Equalizer & At most 10 filters and 8 channels. The encodings it handles are the Android numbers: 2 for 16 bits, 4 for 32-bit float, 21 for packed 24 bits, and 22 for 32 bits. Any other encoding passes unchanged. & \texttt{eq\_processor.h} \\
+  \addlinespace
+  DSD & Plays only through a USB converter, as DoP, with no equalizer and no volume. & \texttt{audio\_engine.h} \\
+  \addlinespace
+  Bluetooth & Not bit-perfect: SBC is lossy and the samples are cut to 16 bits. Only SBC is implemented. One transport exists per device, so another sound server holding the headphones blocks the backend. & \texttt{bluetooth\_sink.h} \\
+  \addlinespace
+  Volume & Volume acts on the USB sink only, and the engine has no volume ramp. & \texttt{audio\_engine.h} \\
+  \addlinespace
+  Windows & No WASAPI sink, and the Windows build was not run. & \texttt{backends/\allowbreak wasapi} \\
+  \addlinespace
+  Android & Nothing was built or run for this manual. & Chapter~\ref{ch:intro} \\
+  \addlinespace
+  Desktop build & The root build does not compile \texttt{usb\_sink.cpp}, the MP3 encoder, or the FLAC encoder, and does not build the \texttt{api/\allowbreak } or \texttt{mediacodec/\allowbreak } code. & Chapter~\ref{ch:architecture} \\
+  \addlinespace
+  Real-time safety & The engine's own threads use mutexes and sleeps. Only the JACK callback and the USB packet path are written as real-time code. Calling \texttt{stop} from a callback is untested. & Chapter~\ref{ch:api} \\
+  \addlinespace
+  Tests & Five test programs only. The orchestrators, the USB driver, and every device backend have no test. & Chapter~\ref{ch:catalogue} \\
+  \addlinespace
+  Build type & The tests are built only with the Debug build type. A Release build has no test. & Root \texttt{CMake\allowbreak Lists.txt} \\
+\end{apalongtable}
+
+\section{Stale Statements in the Repository}
+
+The older documents and comments below disagree with the code that this manual describes. They were found while reading and were not edited.
+\begin{itemize}
+  \item \texttt{CLAUDE.md} says the digital-signal tests have no CTest and run directly. They are now registered, in a Debug build.
+  \item The comment of the Debug block in the root \texttt{CMake\allowbreak Lists.txt}, and the header comment of \texttt{tests/\allowbreak dsp\_bench.cpp}, name the folder \texttt{build/\allowbreak linux\_debug/\allowbreak }, which the build script does not use.
+  \item \texttt{README.md} describes the engine as a Java and JNI library for Android 7.0, whose inputs are whatever MediaCodec can decode. The code has no Java, a minimum of API 26 for AAudio, and native FLAC, MP3, and DSD decoders.
+  \item The top comment of \texttt{api/\allowbreak include/\allowbreak audio\_engine.h} calls the header a contract sketch that is not yet implemented. The implementation exists (Chapter~\ref{ch:api}).
+  \item \texttt{backends/\allowbreak mediacodec/\allowbreak README.md} says the backend is not yet implemented, while \texttt{mediacodec\_decoder.cpp} exists and is used by the C interface.
+  \item The comment of the engine header says all callbacks fire on the output thread. Table~\ref{tab:callback-threads} gives the real threads.
+\end{itemize}

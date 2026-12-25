@@ -1,0 +1,55 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2cm,landscape]{geometry}
+\usepackage{longtable,array,booktabs}
+\newcommand{\f}[1]{\texttt{\small #1}}
+\begin{document}
+\section*{E3 audio\_engine: test inventory (E3-A)}
+Commit 9bf388d plus local ctest registration in \f{CMakeLists.txt}. Build: Debug, Ninja, cmake 4.5.1.
+Top line: \textbf{4 ctest tests (the estimate of 35 was wrong: the repository has only 4 test files), 4 passed, 0 failed, 0 skipped.
+None needs hardware.} Raw output: \f{docs/baseline/ctest\_E3.txt}.
+
+\section*{Tests}
+\begin{longtable}{p{2.3cm}p{2.8cm}p{6.5cm}p{5.2cm}p{1.2cm}p{2.3cm}}
+\toprule
+Name & Source & What it checks & Oracle & HW? & Result\\\midrule\endhead
+dsp\_null\_test & tests/dsp\_null\_test.cpp (1088 lines) & Six groups: (1) \f{round.h} \f{roundHalfEven}/\f{roundHalfAway} over every IEEE tie plus 10M random doubles; (2) \f{EqProcessor} all encodings, 1--8 channels, 1--10 filters; (3) \f{RingBuffer} wraparound; (4) USB wire packing (\f{usb\_pack.h}, int16/24/32, all subslots); (5) \f{TpdfQuantizer}; (6) \f{NoiseShapedQuantizer}. & Frozen copies of the pre-optimisation implementations inside the test file, compared for exact (bit) equality; \f{round.h} compared against glibc \f{llround}/\f{lrint}. Weakness: dither.h is deprecated and is pinned only against a frozen copy of itself. & no & PASS, 20\,498\,565 checks, 0.72 s\\
+dsp\_bench & tests/dsp\_bench.cpp (392 lines) & Benchmark of ns/sample (EQ cascade, packing, dither, ring buffer). Asserts nothing. & None (timing only). Passes if it exits 0. & no & PASS (exit 0), 10.2 s; not a correctness test\\
+a2dp\_sbc\_test & tests/a2dp\_sbc\_test.cpp (177 lines) + backends/bluetooth/a2dp\_sbc.cpp & Seven functions: parse of real SBC capabilities, write/parse round trip and truncated input, \f{selectSbcConfiguration} against the real device, constrained sinks (single option, bitpool clamp 250, min$>$max), mono, readbacks (\f{sbcFrequencyHz}, \f{sbcChannels}), RTP header (big-endian seq/timestamp/SSRC). & Capability bytes \f{FF FF 02 35} read from a real speaker with busctl (LG-PL7); RFC 3550 layout; hand-computed expectations. & no (pure functions) & PASS\\
+requantize\_test & tests/requantize\_test.cpp (187 lines) & \f{ae::Requantizer}: lands on the N-bit grid; error bound vs input; identity at 32 bits and unity round trip; no bias; sub-LSB sine linearised; state/reset reproducibility and channel independence; edges (clamp, NaN$\to$0, no runaway after clipping). & Mathematical properties (grid, bound, bias), not a frozen copy: independent oracle. & no & PASS, 52 checks, 0.07 s\\
+\bottomrule
+\end{longtable}
+
+\section*{Modules without tests}
+\begin{itemize}
+\item \f{core/src/engine.cpp}, \f{core/src/recorder.cpp}, \f{api/src/audio\_engine.cpp} (the C ABI): no test at all.
+\item \f{core/include/core/gapless\_decoder.h}, \f{buffer/pcm\_buffer.h}, \f{dsp/dsd/dsd\_packager.h} (DoP marker alternation 0x05/0xFA, line 29), \f{dsp/audio\_convert.h} (only used by the bench), \f{dsp/wire\_scale.h} (only indirectly).
+\item \f{backends/usb/usb\_audio.cpp} (2992 lines: descriptor parsing, packet sizing with feedback, Q8.8 dB volume), \f{usb\_sink.cpp} (software gain curve). Only \f{usb\_pack.h} is covered.
+\item \f{backends/alsa}, \f{backends/jack}, \f{backends/aaudio}, \f{backends/mediacodec}: no tests (hardware/OS bound).
+\item \f{backends/bluetooth}: \f{bluetooth\_sink}, \f{bluez\_a2dp}, \f{bluez\_endpoint}, \f{sbc\_encoder} untested (only \f{a2dp\_sbc.cpp}).
+\item \f{backends/dsd} (DSF/DFF parsers, decoder), \f{backends/flac}, \f{backends/mp3}: no tests.
+\item \f{core/dsp/eq\_processor.h}: covered only by exact equality with a frozen copy; no independent frequency-response oracle.
+\end{itemize}
+
+\section*{Candidate formulas for Lean proofs (ranked by value)}
+\begin{enumerate}
+\item \textbf{Requantizer} (\f{core/include/core/dsp/requantize.h}:75--118 \f{process}, \f{clampRound} 131--136, \f{pack} 137--139): output in $[-2^{N-1},2^{N-1}-1]$ left-shifted by $32-N$; low $32-N$ bits zero; for N=24, $|q-x\cdot step|\le 1/2$ before clamp; N=16 error $\le 1.5$ LSB plus feedback bound ($|fb|\le 2$, line 105--108); NaN$\to$0. High value: it is the single word-length reduction of the path and its tests are statistical.
+\item \textbf{RingBuffer index arithmetic} (\f{core/include/core/buffer/ring\_buffer.h}:104--115 \f{advance}, \f{distance}, \f{freeSpace}; 51--76 first/second part copy): with $r,w<C$ and $\delta\le C-1$, conditional subtraction equals modulo; \f{freeSpace}=$(r+C-w-1)\bmod C$; \f{distance}+\f{freeSpace}=$C-1$; write/read never overlap. Pure integer arithmetic, ideal for Lean.
+\item \textbf{Rounding} (\f{core/include/core/dsp/round.h}:47--88): \f{roundHalfAway} built on \f{roundHalfEven} equals round-half-away for $|x|<2^{52}$ (the exactness claim in the comment, d exact). Needs a Float model; medium effort, high value.
+\item \textbf{A2DP SBC bit packing} (\f{backends/bluetooth/a2dp\_sbc.cpp}:25--51, \f{parse}/\f{write}): \f{parse}$\circ$\f{write}=id for valid fields (4+4, 4+2+2 bit layout); \f{oneBit} (line 7) $\iff$ power of two; RTP header 63--72: big-endian bytes reassemble to the original seq/timestamp/SSRC; \f{selectSbcConfiguration} (84--160) output is always a configuration (\f{isConfiguration}) and a subset of sink caps, \f{maxBitpool}$\le$250.
+\item \textbf{USB wire packing} (\f{backends/usb/usb\_pack.h}:51--90 \f{storeLE}, \f{shiftWire}; 97--120 \f{gainInt*}; 151--160 \f{loadInt24}): little-endian store/load inverse, 24-bit sign extension, shift/clamp ranges, \f{kInt32MaxF} claim (wire\_scale.h:29--36).
+\item \textbf{Packet sizing / feedback} (\f{backends/usb/usb\_audio.cpp}:1332--1371 and 1476--1487): accumulator \f{frames=floor(acc), acc-=frames} keeps $acc\in[0,1)$ and total frames $=\lfloor n\cdot fpp\rfloor$; UAC1 10.14$\to$16.16 shift by 2 (line 1487); clamp $\pm2\%$. Integer/fixed-point part is provable.
+\item \textbf{dB gain / volume} (\f{backends/usb/usb\_sink.cpp}:159--174 with \f{kSoftwareDbFloor}=$-60$ at line 13): gain $=10^{(-60(1-\sqrt[3]{v}))/20}$, monotone in $v$, $g(1)=1$, $g\in(0,1]$; Q8.8 dB (\f{usb\_audio.cpp}:1010--1027) clamping to [min,max], \f{lround(db*256)}. Real analysis, lower priority. There is no volume ramp in the engine: nothing to prove.
+\item \textbf{Bit-depth scale constants} (\f{wire\_scale.h}:17--38, \f{dither.h}:40--47 \f{wireScale}): $kInt16Max\cdot2^{16}$ etc.; \f{snapToWire} bounds (\f{dither.h}:30--38); LCG uniform in $[-0.5,0.5)$ (\f{requantize.h}:121--125, \f{audio\_convert.h}:25).
+\item \textbf{DoP marker} (\f{dsd\_packager.h}:29): alternation parity. Small.
+\item Sample-rate ratio: the engine has no resampler (\f{grep} finds none); only \f{configuredRate/8000.0} and \f{/1000.0} nominal frames per packet (\f{usb\_audio.cpp}:1335).
+\end{enumerate}
+
+\section*{Build blockers and notes}
+\begin{enumerate}
+\item No ctest registration existed (CLAUDE.md says ``no ctest''); added \f{enable\_testing()} + \f{add\_test} for the 4 targets inside the existing Debug-only block of \f{CMakeLists.txt}. Tests are built only with \f{-DCMAKE\_BUILD\_TYPE=Debug}.
+\item The clone has empty submodule dirs (\f{third\_party/flac}, \f{third\_party/libusb}) and no \f{mpg123}/\f{lame}: copied read-only from the author's tree (\f{cp -r}); no network used. The stale gitfiles (\f{.git}) copied with flac and libusb were removed from the clone.
+\item The tests do not link libusb/libFLAC; the full tree (tools, ALSA, JACK, Bluetooth, USB) still builds (121 ninja steps, no errors). ALSA headers were present.
+\item \f{CLAUDE.md} says the DSP tests run ``directly''; the CMake comment path \f{build/linux\_debug/...} is outdated.
+\end{enumerate}
+\end{document}

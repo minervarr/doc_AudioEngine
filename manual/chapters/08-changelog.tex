@@ -1,0 +1,22 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Changelog}\label{ch:changelog}
+
+This chapter lists the changes to the test and documentation side of the engine in the order in which they were made. Times are UTC. The evidence files are in \texttt{docs/\allowbreak }. The engine's own history is in git and is not repeated here.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{0.9in}L{3.0in}L{1.65in}@{}}{Timeline of the Test and Documentation Work}{tab:chronology}
+  \toprule
+  \stubhead{Date} & What changed & Evidence \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  2026-12-24 07:14 & First test pass (E3-A). The four test programs were registered with CTest in the Debug block of the root \texttt{CMake\allowbreak Lists.txt}; the full tree built in 121 steps; 4 of 4 tests passed. The inventory found that the repository has 4 test files, not the estimated 35. & \texttt{docs/\allowbreak baseline/\allowbreak ctest\_E3.txt}, \texttt{docs/\allowbreak E3\_inventory.tex} \\
+  \addlinespace
+  2026-12-24 & This manual written: introduction, architecture, interface, building, test catalogue, decisions and limits, a placeholder for the formal verification, and this changelog. The four unit tests were run again directly and gave the same results. & \texttt{docs/\allowbreak manual/\allowbreak } \\
+  \addlinespace
+  2026-12-24 & The catalogue checker \texttt{tools/\allowbreak check\_test\_catalog.py} added. It is registered with CTest as \texttt{audio\_catalog\_check} in the root \texttt{CMake\allowbreak Lists.txt}, together with \texttt{audio\_lean\_proofs}, by the orchestrator. & \texttt{tools/\allowbreak check\_test\_catalog.py} \\
+  \addlinespace
+  2026-12-24 18:24 & Two undefined-behaviour findings of Chapter~\ref{ch:formal} fixed with a test that failed before and passes after (\texttt{Requantizer} bit depth below 1 clamped to 1; \texttt{RingBuffer} capacity 0 clamped to 1); the comment on NaN in \texttt{requantize.h} corrected to the bound that is proved. New test \texttt{ring\_buffer\_test}; \texttt{requantize\_test} extended to 67 checks; Lean files extended (49 axiom lines) and their line references refreshed. Reference run repeated: 7 of 7 tests passed. & \texttt{docs/\allowbreak baseline/\allowbreak ctest\_E3.txt}, \texttt{proofs/\allowbreak AeProofs/} \\
+\end{apalongtable}
+
+Changes still to be made, and not made by this work: registering the proofs of Chapter~\ref{ch:formal}, correcting the stale statements of Chapter~\ref{ch:decisions}, and wiring \texttt{Requantizer} into an audio path.

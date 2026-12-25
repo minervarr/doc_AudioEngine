@@ -1,0 +1,144 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Formal Verification}\label{ch:formal}
+
+This chapter lists what has been proved about the engine in the Lean~4 language \parencite{demoura2021lean4}, what each proof is about, which test covers the gap between the proof and the real code, three findings that the proofs exposed (all three now fixed), and what is \emph{not} proved. The proofs are in \texttt{proofs/\allowbreak AeProofs/} and are checked by the test \texttt{audio\_lean\_proofs}, which passed in the run of Chapter~\ref{ch:building} (2.84 s, 49 axiom lines printed).
+
+\section{What a Proof Here Means}
+
+A Lean proof here is about a \emph{model} of the C++ code, written in unbounded integers (with the 32-bit wrap written out where the code wraps), and not about the C++ itself. A theorem therefore shows that the formula is right, not that the compiled function is. The gap between the model and the code is covered only by the test named in the theorem table below, and where no test covers it, the table says so. The real \texttt{double} operations are not modelled: a double is an integer in units of $1/d$, and the rounding primitive is any nearest-integer rounding. The line numbers below are those of the C++ files at the time of writing; the comments inside the Lean files cite older line numbers for \texttt{requantize.h}, \texttt{ring\_buffer.h}, and \texttt{usb\_pack.h}, and the names of the functions are the reliable reference.
+
+\section{The Checking Script}
+
+The script \texttt{tools/\allowbreak lean\_check.sh} takes an optional project folder (default \texttt{proofs}). It builds the project, and then elaborates every \texttt{.lean} file again with \texttt{lake env lean}, so that the \verb|#print axioms| lines are read from fresh output even when the build is fully cached. It fails on a build error; on any \texttt{sorry}; on the tactics \texttt{native\_decide} and \texttt{bv\_decide}, which would add trust in compiled code; on any axiom outside \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}; and when no axiom line is printed at all. It was mutation-tested: each of these failures was provoked on purpose and the script reported it. It exits with 77 (skipped) when \texttt{lake} is not installed. The Lean toolchain is \texttt{leanprover/\allowbreak lean4:v4.37.1}. The last run printed \texttt{lean\_check ok} with 40 axiom lines, one per main theorem of the theorem table below.
+
+\section{The Proof Files}
+
+Table~\ref{tab:proof-files} lists the four Lean files, the code each one models, and the test that covers the gap between the model and the code; the theorems of each file follow in the next section.
+
+\begin{apatable}{Lean Files, What They Model, and Which Test Covers the Gap}{tab:proof-files}
+  \begin{tabular}{@{}L{1.35in}L{2.2in}L{1.9in}@{}}
+    \toprule
+    \stubhead{File} & Models & Covered by \\
+    \midrule
+    \texttt{Requantize.lean} & \texttt{ae::\allowbreak Requantizer} in \texttt{core/\allowbreak include/\allowbreak core/\allowbreak dsp/\allowbreak requantize.h} & \texttt{requantize\_test}; the rounding primitive by \texttt{dsp\_null\_test} \\
+    \addlinespace
+    \texttt{RingBuffer.lean} & Index arithmetic of \texttt{core/\allowbreak include/\allowbreak core/\allowbreak buffer/\allowbreak ring\_buffer.h} & \texttt{dsp\_null\_test}, group 3 \\
+    \addlinespace
+    \texttt{UsbPack.lean} & Sample packing of \texttt{backends/\allowbreak usb/\allowbreak usb\_pack.h} and the constant of \texttt{core/\allowbreak include/\allowbreak core/\allowbreak dsp/\allowbreak wire\_scale.h} & \texttt{dsp\_null\_test}, group 4 \\
+    \addlinespace
+    \texttt{SbcPack.lean} & Capability bytes and RTP header of \texttt{backends/\allowbreak bluetooth/\allowbreak a2dp\_sbc.cpp} & \texttt{a2dp\_sbc\_test} \\
+    \bottomrule
+  \end{tabular}
+  \tablenote{The root file \texttt{proofs/\allowbreak AeProofs.lean} imports the four files. The project is \texttt{proofs/\allowbreak lakefile.toml}.}
+\end{apatable}
+
+\section{The Theorems}
+
+Every theorem of Table~\ref{tab:theorems} has a \verb|#print axioms| line, and the script accepts only the three standard axioms. Names were checked against the files with \texttt{grep}. Helper lemmas (for example \texttt{wrap32\_id}, \texttt{advance\_eq}, \texttt{write0\_eq}) are not listed.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{1.45in}L{1.5in}L{1.45in}L{1.15in}@{}}{Main Theorems, the Code They Model, and the Covering Test}{tab:theorems}
+  \toprule
+  \stubhead{Theorem} & What it says & C++ modelled & Covering test \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \multicolumn{4}{@{}l}{\textit{Requantize.lean}} \\
+  \texttt{roundHE\_nearest} & The model rounding is a nearest-integer rounding. & \texttt{roundHalfEven}, \texttt{round.h}:47 & \texttt{dsp\_null\_test} group 1 \\
+  \texttt{clampRound\_range} & The result is inside $[lo, hi]$ for any input, NaN included. & \texttt{clampRound}, \texttt{requantize.h}:132 & \texttt{requantize\_test} group 6 \\
+  \texttt{nan\_is\_zero\_\allowbreak rounding\_path} & NaN gives 0 on the rounding-only path. & \texttt{process}, \texttt{requantize.h}:\allowbreak 84-91 & \texttt{requantize\_test} (24 bits) \\
+  \texttt{error\_half\_lsb} & Inside the range the error is at most 1/2 LSB. & \texttt{clampRound} & \texttt{requantize\_test} group 1 \\
+  \texttt{clip\_low} & A value below the range gives exactly $lo$. & \texttt{clampRound} & \texttt{requantize\_test} group 6 \\
+  \texttt{pack\_exact} & For $1\le N\le 31$ the packed word is $q\cdot 2^{32-N}$, the low $32-N$ bits are zero, and the shift back returns $q$. & \texttt{pack}, \texttt{requantize.h}:138 & \texttt{requantize\_test} group 1 \\
+  \texttt{feedback\_bounded} & The 16-bit feedback stays in $[-2,2]$ LSB. & \texttt{process}, \texttt{requantize.h}:\allowbreak 93-112 & \texttt{requantize\_test} group 6 \\
+  \texttt{step16\_range} & The 16-bit output is inside the grid for any feedback and dither. & same & \texttt{requantize\_test} group 6 \\
+  \texttt{step16\_error} & Without clipping and with dither of at most 1 LSB, the error is at most 1.5 LSB. & same & \texttt{requantize\_test} group 1 \\
+  \texttt{nan\_16bit\_\allowbreak dither\_level} & NaN at 16 bits gives $|q|\le 3$ with feedback; the header comment now says so (Finding~(a)). & same, \texttt{requantize.h}:\allowbreak 113-117 & \texttt{requantize\_test} group 7 \\
+  \texttt{guardBits\_grid\_\allowbreak range} & For every integer \texttt{bits} below 32, including \texttt{INT\_MIN}, the guarded depth is in $[1,31]$, so the shift exponent $N-1$ is in $[0,30]$ and $32-N$ is in $[1,31]$ (Finding~(b)). & guard, \texttt{requantize.h}:\allowbreak 74-75 & \texttt{requantize\_test} group 8 \\
+  \texttt{guardBits\_id}, \texttt{guardBits\_idem} & A depth of 1 or more is not changed by the guard, and clamping twice equals clamping once. & same & same \\
+  \texttt{guarded\_pack\_\allowbreak exact} & For any \texttt{bits} that reaches the grid code, \texttt{pack\_exact} applies with $N=$ the guarded depth. & same, \texttt{pack} & same \\
+  \texttt{tpdf\_bound} & The state shifted by 8 is below $2^{24}$, so \texttt{uniform} is in $[-0.5, 0.5)$ and \texttt{tpdf} in $[-1, 1)$. & \texttt{uniform}, \texttt{tpdf}, \texttt{requantize.h}:\allowbreak 144-148 & \texttt{requantize\_test} group 3 \\
+  \addlinespace
+  \multicolumn{4}{@{}l}{\textit{RingBuffer.lean}} \\
+  \texttt{advance\_eq}, \texttt{advance\_lt} & \texttt{advance} equals the modulo and stays below $C$. & \texttt{advance}, \texttt{ring\_buffer.h}:109 & \texttt{dsp\_null\_test} group 3 \\
+  \texttt{distance\_eq} & \texttt{distance} equals $(a+C-b)\bmod C$. & \texttt{distance}, :114 & same \\
+  \texttt{freeSpace\_eq} & \texttt{freeSpace} equals $(r+C-w-1)\bmod C$. & \texttt{freeSpace}, :119 & same \\
+  \texttt{distance\_add\_free} & Occupancy plus free space is $C-1$ in every state. & :114, :119 & same \\
+  \texttt{empty\_free} & An empty buffer has occupancy 0 and free space $C-1$. & same & same \\
+  \texttt{write\_step} & A write of $n\le$ free space raises occupancy and lowers free space by exactly $n$. & \texttt{write}, :35-49 & same \\
+  \texttt{read\_step} & A read of $n\le$ occupancy is the mirror image. & \texttt{read}, :51-65 & same \\
+  \texttt{copy\_split} & The two copy segments lie in $[0,C)$, add up to $n$, and do not overlap the write position. & \texttt{write}, \texttt{read} & same \\
+  \texttt{no\_overflow} & With $C\le 2^{W-1}$ no intermediate sum overflows a $W$-bit \texttt{size\_t}. & \texttt{advance}, \texttt{distance}, \texttt{freeSpace} & none (a bound on the capacity) \\
+  \texttt{capacity\_zero\_\allowbreak unguarded} & For $C=0$, \texttt{freeSpace} would be \texttt{SIZE\_MAX} (Finding~(c)); kept as the reason for the guard. & constructor, :25 & none \\
+  \texttt{guardCap\_pos}, \texttt{guardCap\_id} & The guarded capacity is at least 1, and a positive capacity is not changed. & constructor, :25-26 & \texttt{ring\_buffer\_test} group 1 \\
+  \texttt{guarded\_write\_\allowbreak bounded} & With the guarded capacity, for any requested capacity including 0: the free space is below the capacity, a write of $\min(\text{len},\text{free})$ bytes never exceeds the free space, and both copy segments stay inside the allocation. & \texttt{write}, :35-49 & \texttt{ring\_buffer\_test} groups 1 and 2 \\
+  \texttt{guarded\_free\_lt} & The same free-space bound alone. & \texttt{freeSpace}, :119 & same \\
+  \texttt{guarded\_capacity\_\allowbreak one} & \texttt{RingBuffer(0)} becomes capacity 1: empty and full at once, so a write accepts 0 bytes. & constructor & \texttt{ring\_buffer\_test} group 1 \\
+  \addlinespace
+  \multicolumn{4}{@{}l}{\textit{UsbPack.lean}} \\
+  \texttt{sext\_id}, \texttt{load\_store} & Sign extension and byte reassembly are inverses. & \texttt{storeLE}, \texttt{usb\_pack.h}:51-69 & \texttt{dsp\_null\_test} group 4 \\
+  \texttt{store\_load\_\allowbreak roundtrip} & Storing the low \texttt{Sub} bytes (1 to 4) and reading them back gives the value when it fits. & \texttt{storeLE} & same \\
+  \texttt{slot\_up} & A subslot at least as wide as the source: the wire is exactly $v\cdot2^{S-B}$. & \texttt{shiftWire}, :89, \texttt{packInt*} & same \\
+  \texttt{slot\_down} & A narrower subslot: the wire is the arithmetic shift and fits. & same & same \\
+  \texttt{loadInt24\_sext} & The packed 24-bit load is the sign-extended value in $[-2^{23},2^{23})$. & \texttt{loadInt24}, :151 & same \\
+  \texttt{int24\_to\_sub3\_\allowbreak identity} & Unity-gain 24-bit into a 3-byte subslot copies the three bytes. & \texttt{packInt24}, :160-170 & same \\
+  \texttt{sat\_range} & The saturating clamp after the gain stays inside $[lo, hi]$. & \texttt{gainInt32/24/16}, :97-113 & same \\
+  \texttt{kInt32MaxF\_largest} & 2147483520 is the largest float multiple of 128 below $2^{31}$. & \texttt{kInt32MaxF}, \texttt{wire\_scale.h}:33 & none (a constant) \\
+  \texttt{gainInt32\_in\_range} & After saturation the int32 value is inside int32. & \texttt{gainInt32} & \texttt{dsp\_null\_test} group 4 \\
+  \addlinespace
+  \multicolumn{4}{@{}l}{\textit{SbcPack.lean}} \\
+  \texttt{write0\_eq}, \texttt{write1\_eq} & The bit operators of \texttt{writeSbcCaps} equal arithmetic on the fields. & \texttt{writeSbcCaps}, \texttt{a2dp\_sbc.cpp}:41 & \texttt{a2dp\_sbc\_test} round trip \\
+  \texttt{parse\_write} & For fields within their width, parse after write is the identity. & :28, :41 & same \\
+  \texttt{write\_parse} & For every pair of bytes, write after parse is the identity. & same & same, one real device \\
+  \texttt{oneBit\_iff} & \texttt{oneBit} is true exactly for the eight powers of two in a byte (all 256 values, by \texttt{decide}). & \texttt{oneBit}, :8 & \texttt{a2dp\_sbc\_test} (indirect) \\
+  \texttt{rtp\_be16}, \texttt{rtp\_be32} & The big-endian bytes rebuild the sequence number, the timestamp, and the source identifier \parencite{schulzrinne2003rtp}. & \texttt{writeRtpHeader}, :144 & \texttt{a2dp\_sbc\_test} RTP header \\
+  \texttt{rtp\_constants} & Byte \texttt{0x80} is version 2 with no padding, extension, or CSRC, and the payload type 96 is dynamic. & :144 & same \\
+\end{apalongtable}
+
+\section{Findings}
+
+The proofs, and the tests written beside them, exposed three points in the code. All three are now fixed; the first as a correction of a comment, the other two as a guard. The evidence of each is the same test run on the code before and after. The undefined-behaviour evidence comes from a separate build of the test with \verb|-fsanitize=undefined,address -fno-sanitize-recover=undefined|, which is not part of the CTest build.
+
+\textbf{(a) The comment on NaN was exact only at 24 bits (fixed: comment only).} The header comment of \texttt{requantize.h} said \emph{NaN in, silence out}. At 24 bits the output is exactly 0 (\texttt{nan\_is\_zero\_rounding\_path}). At 16 bits a NaN becomes $x=0$, but the feedback and the dither are still added before rounding, so the output is not silence but a dither-level signal: $|q|\le1$ when there is no feedback (flat shaping, and the ragged tail), and $|q|\le3$ with first-order feedback (\texttt{nan\_16bit\_dither\_level}). The comment now says exactly this, and the behaviour is unchanged. Before: the test checked only $|q|\le1$ with flat shaping, so the bound of 3 was proved but not tested. After: group 7 of \texttt{requantize\_test} asserts exactly 0 at 24 bits, $|q|\le1$ over 200\,000 flat samples (and that some are not 0, so it is not silence), $|q|\le3$ over 200\,000 shaped samples after a clipped burst has driven the feedback to its clamp, and $|q|\le1$ on the ragged tail. This group passes on the old and the new code, as it must, because the code did not change.
+
+\textbf{(b) A bit depth of 0 or less was undefined behaviour (fixed: clamp).} In \texttt{process} the line \verb|1u << (bits - 1)| had no guard, and a shift by a negative amount is undefined in C++. \texttt{process} now begins with \verb|if (bits < 1) bits = 1;|, in the style of the line that treats \texttt{channels} $\le0$ as 1; a depth of 32 or more already took the separate \texttt{full32} path before the shift, so no upper clamp is needed. No caller of \texttt{process} exists outside the tests, so no product behaviour changes. Before: the sanitized build of \texttt{requantize\_test} stopped with \texttt{requantize.h:70:41: runtime error: shift exponent -1 is negative}; the plain build ran on and failed 5 checks of group 8 (depths 0, $-1$, $-32$, $-33$, and \texttt{INT\_MIN}, whose output was whatever the shift produced). After: 67 checks, 0 failed, with no sanitizer report. In Lean, \texttt{guardBits\_grid\_range} proves that every guarded depth below 32 gives exponents inside the defined range, and \texttt{guarded\_pack\_exact} that \texttt{pack\_exact} then applies.
+
+\textbf{(c) \texttt{RingBuffer(0)} was accepted without a guard (fixed: clamp).} For capacity 0 the constructor allocated an array of size 0, and \texttt{freeSpace(0,0)} computed $0+0-0-1$, which wraps to \texttt{SIZE\_MAX}, so a \texttt{write} copied into a zero-size allocation (\texttt{capacity\_zero\_unguarded}; every other ring theorem needs $C>0$). The constructor now stores \verb|capacity > 0 ? capacity : 1|. A ring of capacity 1 is legal but holds nothing, because one byte is reserved to tell full from empty: \texttt{write} accepts 0 bytes and \texttt{read} returns 0. The callers were read and none changes. The USB playback ring (\texttt{usb\_audio.cpp}:1239 and :1586) is raised to at least 131\,072 bytes and the USB capture ring (:2667) to at least 65\,536 bytes just before the call, so they cannot pass 0. The JACK sink (\texttt{jack\_sink.cpp}:97) rejects fewer than one channel first, and the JACK source (\texttt{jack\_source.cpp}:93) refuses to start without an input port, so each gets 0 only if the server reported a rate of 0; they now get a ring that accepts nothing instead of memory corruption. Before: the sanitized build of the new \texttt{ring\_buffer\_test} stopped with \texttt{AddressSanitizer: heap-buffer-overflow, WRITE of size 16, 0 bytes after 1-byte region} at \texttt{ring\_buffer.h:40}; the plain build failed 3 checks (capacity 0, free space 18\,446\,744\,073\,709\,551\,615, a write that returned 16). After: 25 checks, 0 failed, clean under both sanitizers. In Lean, \texttt{guarded\_write\_bounded} proves the bounds for every requested capacity including 0.
+
+A last point came from the sanitizer, not from the proofs, and is not changed: \texttt{read} and \texttt{write} call \texttt{memcpy} even for a length of 0, so a caller that passes a null pointer with length 0 would be undefined by the C standard. The new test never does it, and the engine's callers pass real buffers.
+
+\section{What Is Not Proved}
+
+The proofs do not cover: the IEEE-754 behaviour of the real \texttt{double} and \texttt{float} operations (\texttt{in * step}, \texttt{s + d}, the float gain multiplication) and of the hardware conversion; the atomics, the memory ordering, and the single-producer single-consumer protocol of \texttt{RingBuffer}, and \texttt{memcpy} itself; the parsing of USB descriptors, the packet sizing with feedback, and the volume curve of \texttt{usb\_audio.cpp}; \texttt{selectSbcConfiguration}, the SBC encoder, and the D-Bus negotiation; the 32-bit path \texttt{full32} and the per-channel indexing of the requantizer; the statistical quality of the dither; \texttt{roundHalfAway} on top of \texttt{roundHalfEven}; and the DoP marker and the other candidates of Table~\ref{tab:lean-candidates} that have no row above. Nothing in the product code calls \texttt{Requantizer} yet, so even the requantizer theorems describe a class and not an audio path.
+
+\section{Candidates}
+
+Table~\ref{tab:lean-candidates} is the ranked list of formulas that was made before the proofs. Ranks 1, 2, 4 (the capability bytes and the RTP header, not the selection), and 5 (packing, not the packet sizing) are now proved in the sense of Table~\ref{tab:theorems}; ranks 3, 6, 7, 8, and 9 are not.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{0.4in}L{1.75in}L{1.8in}L{1.6in}@{}}{Candidate Formulas for Lean Proofs, Ranked by Value}{tab:lean-candidates}
+  \toprule
+  \stubhead{Rank} & Code & Statement to prove & Difficulty \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  1 & \texttt{Requantizer::\allowbreak process}, \texttt{clampRound}, \texttt{pack} in \texttt{requantize.h} & The output lies in $[-2^{N-1},\,2^{N-1}-1]$ and is shifted left by $32-N$, so its low $32-N$ bits are zero. For $N=24$ the error before the clamp is at most 1/2. For $N=16$ the error is at most 1.5 least significant bits plus a feedback bound of 2. Not a number gives 0. & Medium. Proved (Table~\ref{tab:theorems}); the 16-bit NaN statement is corrected by Finding~(a). \\
+  \addlinespace
+  2 & \texttt{RingBuffer} indexes in \texttt{ring\_buffer.h} (\texttt{advance}, \texttt{distance}, \texttt{freeSpace}) & With positions below the capacity $C$ and a step of at most $C-1$, the conditional subtraction equals the modulo; \texttt{freeSpace} is $(r+C-w-1) \bmod C$; the two sizes add up to $C-1$; a write and a read never overlap. & Low. Proved. \\
+  \addlinespace
+  3 & \texttt{roundHalfAway} built on \texttt{roundHalfEven} in \texttt{round.h} & It equals round-half-away for $|x|<2^{52}$, which the comment states. & Medium to high. Needs a floating-point model. Not proved. \\
+  \addlinespace
+  4 & \texttt{parse}, \texttt{write}, \texttt{select\allowbreak Sbc\allowbreak Configuration} and the RTP header in \texttt{a2dp\_sbc.cpp} & \texttt{parse} after \texttt{write} is the identity for valid fields; \texttt{oneBit} holds exactly for powers of two; the big-endian bytes of the RTP header rebuild the original numbers \parencite{schulzrinne2003rtp}; the selection is always a single configuration, a subset of the sink's capabilities, with a bitpool of at most 250. & Low to medium. Proved except the selection. \\
+  \addlinespace
+  5 & \texttt{storeLE}, \texttt{shiftWire}, \texttt{gainInt*}, \texttt{loadInt24} in \texttt{usb\_pack.h} & Little-endian store and load are inverse, the 24-bit sign extension is correct, the shifts and clamps stay in range, and the claim on \texttt{kInt32MaxF} of \texttt{wire\_scale.h} holds. & Low to medium. Proved. \\
+  \addlinespace
+  6 & Packet sizing and feedback in \texttt{usb\_audio.cpp} & The accumulator keeps its value in $[0,1)$ and the total of frames after $n$ packets is $\lfloor n\cdot fpp\rfloor$; the conversion of the Audio Class 1 feedback from 10.14 to 16.16 is a shift by 2; the clamp is $\pm 2\%$. & Medium. Only the integer and fixed-point part is provable. Not proved. \\
+  \addlinespace
+  7 & Volume gain in \texttt{usb\_sink.cpp}, and the Q8.8 decibel value in \texttt{usb\_audio.cpp} & The gain $10^{-60(1-\sqrt[3]{v})/20}$ is monotone in $v$, equals 1 at $v=1$, and stays in $(0,1]$; the decibel value is clamped to the device's range. & Medium. Real analysis; lower priority. Not proved. \\
+  \addlinespace
+  8 & Scale constants in \texttt{wire\_scale.h} and \texttt{dither.h} & The scale of each bit depth, the bounds of \texttt{snapToWire}, and a uniform generator in $[-0.5, 0.5)$. & Low. Only \texttt{kInt32MaxF} and the generator bound are proved. \\
+  \addlinespace
+  9 & DoP marker in \texttt{dsd\_packager.h} & The marker alternates between 0x05 and 0xFA with the parity of the frame counter \parencite{dsdguide2012dop}. & Small. Not proved. \\
+\end{apalongtable}
+
+The inventory also records that there is nothing to prove about a volume ramp, because the engine has none, and nothing about a sample-rate ratio, because the engine has no resampler.

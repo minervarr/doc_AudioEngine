@@ -1,0 +1,25 @@
+# ctest baseline - audio_engine (E3)
+date:   2026-12-24T18:24:02Z
+host:   arch (Linux 7.3.8-arch1-1)
+commit: d563c4c (HEAD) + uncommitted local changes (Requantizer bits guard, RingBuffer capacity guard, requantize.h NaN comment, tests/ring_buffer_test.cpp + its registration, extended tests/requantize_test.cpp, proofs/ guarded-behaviour theorems)
+cmake:  cmake -S . -B /home/nerio/pkg_t30/e3/build -G Ninja -DCMAKE_BUILD_TYPE=Debug   (no other flags; AUDIO_ENGINE_BUILD_DECODERS=ON, AUDIO_ENGINE_BUILD_TOOLS=ON)
+run:    ctest --timeout 900 -V   (SKIP_RETURN_CODE 77)
+summary: 7 tests, 7 passed, 0 failed, 0 skipped
+skipped: none
+failures: none
+note:   dsp_bench is a benchmark that asserts nothing; it passes if it exits 0.
+sanitizer evidence (not part of ctest): g++ -fsanitize=undefined,address -fno-sanitize-recover=undefined on requantize_test and ring_buffer_test;
+        before the guards: requantize.h:70:41 runtime error: shift exponent -1 is negative; ring_buffer.h:40 heap-buffer-overflow WRITE of size 16 (1-byte region);
+        after: requantize_test PASS (67 checks), ring_buffer_test PASS (25 checks), no report.
+------------------------------------------------------------------------
+1/7 Test #1: dsp_null_test ....................   Passed    0.62 sec
+2/7 Test #2: dsp_bench ........................   Passed   10.21 sec
+3/7 Test #3: a2dp_sbc_test ....................   Passed    0.00 sec
+4/7 Test #4: requantize_test ..................   Passed    0.06 sec
+5/7 Test #5: ring_buffer_test .................   Passed    0.00 sec
+6/7 Test #6: audio_catalog_check ..............   Passed    0.01 sec
+7/7 Test #7: audio_lean_proofs ................   Passed    2.84 sec
+
+100% tests passed out of 7
+
+Total Test time (real) = 13.75 sec

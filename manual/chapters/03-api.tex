@@ -1,0 +1,137 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Public Interface}\label{ch:api}
+
+The shipped interface is the C header \texttt{api/\allowbreak include/\allowbreak audio\_engine.h}, with ABI version 5 (the function \texttt{ae\_abi\_version} in \texttt{api/\allowbreak src/\allowbreak audio\_engine.cpp} returns 5). Every signature below was compared with the header and with its implementation. The interface follows six rules: an opaque handle, an integer result code with a text function, units in the names (\texttt{\_hz}, \texttt{\_ms}), no overloading, no hidden global state, and no callback that allocates.
+
+\section{Result Codes and Types}
+
+Every call that can fail returns an \texttt{ae\_result}. Zero is success. Table~\ref{tab:results} lists the codes. The function \texttt{const char* ae\_result\_str(ae\_result code)} returns a static string for each code, and it never returns a null pointer; for a value outside the list it returns ``unrecognized result code.''
+
+\begin{apatable}{Result Codes of the C Interface}{tab:results}
+  \begin{tabular}{@{}L{1.6in}CL{3.5in}@{}}
+    \toprule
+    \stubhead{Name} & Value & Meaning in the implementation \\
+    \midrule
+    \texttt{AE\_OK} & 0 & Success. \\
+    \texttt{AE\_ERR\_UNKNOWN} & 1 & Declared; no function of the implementation returns it. \\
+    \texttt{AE\_ERR\_INVALID\_ARG} & 2 & A null handle, a negative file descriptor, or a missing coefficient array. \\
+    \texttt{AE\_ERR\_UNSUPPORTED} & 3 & Declared; no function of the implementation returns it. \\
+    \texttt{AE\_ERR\_DEVICE} & 4 & The sink or the source could not be opened, configured, or started. \\
+    \texttt{AE\_ERR\_DECODE} & 5 & No decoder could open the stream. \\
+    \texttt{AE\_ERR\_STATE} & 6 & Returned by \texttt{ae\_engine\_seek\_ms} when the seek is refused. \\
+    \bottomrule
+  \end{tabular}
+  \tablenote{The state type \texttt{ae\_state} has the values IDLE (0), PREPARED (1), PLAYING (2), PAUSED (3), and STOPPED (4). The implementation never sets PREPARED: \texttt{Engine::\allowbreak play} goes from Idle directly to Playing.}
+\end{apatable}
+
+\section{Engine Functions}
+
+Table~\ref{tab:engine-api} lists the functions of the engine handle. The implementation checks for a null handle in every function, and a null handle gives \texttt{AE\_ERR\_INVALID\_ARG}, or a neutral value for the functions that return a number.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{2.4in}L{3.15in}@{}}{Functions of the Engine Handle}{tab:engine-api}
+  \toprule
+  \stubhead{Signature} & Contract \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \texttt{ae\_engine* ae\_engine\_create(void)} & Creates an engine whose output is the AAudio speaker. Returns null on allocation failure. \\
+  \addlinespace
+  \texttt{void ae\_engine\_destroy(ae\_engine*)} & Stops playback and frees the engine. A null pointer is ignored. \\
+  \addlinespace
+  \texttt{void ae\_engine\_set\_callbacks(ae\_engine*, ae\_prepared\_cb, ae\_completion\_cb, ae\_error\_cb, void* user)} & Registers three callbacks and the user pointer; a null callback is skipped. \\
+  \addlinespace
+  \texttt{void ae\_engine\_set\_transition\_cb(ae\_engine*, ae\_transition\_cb)} & Registers the callback for a gapless change of track. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_play\_fd(ae\_engine*, int fd, int64\_t offset, int64\_t length)} & Plays the region of the descriptor; offset 0 and length $-1$ mean the whole file. The engine duplicates the descriptor, so the caller may close it. Stops current playback first. Chooses FLAC by the four bytes \texttt{fLaC}, MP3 by an ID3 tag or a Layer III frame header, and otherwise MediaCodec. Returns \texttt{AE\_ERR\_DECODE} when no decoder opens, \texttt{AE\_ERR\_DEVICE} when the sink refuses the format. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_play\_dsd\_fd(ae\_engine*, int fd, int64\_t offset, int64\_t length)} & Plays a DSF or DFF file as DoP. The output must have been switched to a USB converter first. The equalizer and the software volume are bypassed. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_pause(ae\_engine*)}, \texttt{ae\_engine\_resume}, \texttt{ae\_engine\_stop} & Transport. They return \texttt{AE\_OK} for a valid handle, even when the state makes them do nothing. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_enqueue\_next\_fd(ae\_engine*, int fd, int64\_t offset, int64\_t length)} & Queues a successor for gapless playback. A successor with a different format is left queued and the current track completes normally. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_seek\_ms(ae\_engine*, int64\_t position\_ms)} & Flushes the pipeline and resumes at the position. \\
+  \addlinespace
+  \texttt{int64\_t ae\_engine\_duration\_ms(ae\_engine*)} & Duration in milliseconds, $-1$ if unknown. \\
+  \addlinespace
+  \texttt{ae\_state ae\_engine\_state(ae\_engine*)}, \texttt{int64\_t ae\_engine\_position\_ms(ae\_engine*)} & Current state (idle for a null handle) and position (0 for a null handle). \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_switch\_to\_usb\_fd(ae\_engine*, int fd)} & Switches the live output to a USB converter on the descriptor, without a gap. The engine does not take ownership of the descriptor, so the caller keeps it valid until it switches away or stops. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_switch\_to\_speaker(ae\_engine*)} & Switches back to the AAudio speaker. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_set\_volume(ae\_engine*, float linear01)} & Slider position from 0.0 (mute) to 1.0 (unity). It acts on the USB sink only. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_set\_volume\_mode(ae\_engine*, ae\_volume\_mode)} & Modes: automatic (0), hardware (1), software (2), external (3). \\
+  \addlinespace
+  \texttt{int ae\_engine\_has\_hardware\_volume(ae\_engine*)} & 1 if the active output has a hardware volume control, else 0. \\
+  \addlinespace
+  \texttt{ae\_result ae\_engine\_set\_eq(ae\_engine*, int num\_filters, const double* coeffs, double preamp, int enabled)} & \texttt{coeffs} holds five doubles per filter, in the order $b_0, b_1, b_2, a_1, a_2$, with $a_0$ normalized to 1, computed by the host for the current sample rate. \texttt{preamp} is a linear gain. Returns \texttt{AE\_ERR\_INVALID\_ARG} when \texttt{num\_filters} is positive and \texttt{coeffs} is null. At most 10 filters are used. \\
+\end{apalongtable}
+
+\section{Capture and Recording Functions}
+
+Table~\ref{tab:capture-api} lists the capture handle and the recorder handle. Both read the AAudio microphone, emit 16-bit samples, and need the host to hold the permission to record. The recorder writes FLAC or MP3 to a file descriptor that the host owns.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{2.4in}L{3.15in}@{}}{Functions of the Capture and Recorder Handles}{tab:capture-api}
+  \toprule
+  \stubhead{Signature} & Contract \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \texttt{ae\_capture* ae\_capture\_create(void)}, \texttt{void ae\_capture\_destroy(ae\_capture*)} & Create and free. Destroy stops the source first. \\
+  \addlinespace
+  \texttt{ae\_result ae\_capture\_configure(ae\_capture*, int sample\_rate\_hz, int channels)} & Requests a 16-bit format; the device may adjust it. \\
+  \addlinespace
+  \texttt{ae\_result ae\_capture\_start(ae\_capture*)}, \texttt{ae\_result ae\_capture\_stop(ae\_capture*)} & Start and stop. \\
+  \addlinespace
+  \texttt{int ae\_capture\_read(ae\_capture*, uint8\_t* out, int max\_bytes)} & Returns the bytes read, 0 if nothing is buffered, and a negative number on failure or for invalid arguments. \\
+  \addlinespace
+  \texttt{ae\_recorder* ae\_recorder\_create(ae\_rec\_codec)}, \texttt{void ae\_recorder\_destroy(ae\_recorder*)} & Codec \texttt{AE\_REC\_FLAC} (0, lossless) or \texttt{AE\_REC\_MP3} (1, variable bit rate). Destroy stops the recorder. \\
+  \addlinespace
+  \texttt{ae\_result ae\_recorder\_start(ae\_recorder*, int fd, int sample\_rate\_hz, int channels)} & Starts capturing to the descriptor. Capture and encoding run on an internal thread. \\
+  \addlinespace
+  \texttt{ae\_result ae\_recorder\_stop(ae\_recorder*)} & Stops the thread and finalizes the file; this call can block while the file is finalized. \\
+\end{apalongtable}
+
+\section{The C++ Interfaces}
+
+Desktop programs, and any backend author, use the C++ interfaces of the core directly. They are small. \texttt{AudioSink} has the pure functions \texttt{configure(const AudioFormat\&)}, \texttt{start()}, \texttt{write(const uint8\_t*, int)}, \texttt{stop()} and \texttt{activeFormat() const}. \texttt{write} returns the bytes consumed, which can be less than the length when the device buffer is full. The optional members \texttt{pause}, \texttt{resume}, \texttt{flush}, \texttt{pendingPlaybackMs}, \texttt{setVolume}, \texttt{setVolumeMode} and \texttt{hasHardwareVolume} have default bodies that do nothing. \texttt{AudioSource} has \texttt{configure}, \texttt{start}, \texttt{read(uint8\_t*, int)}, \texttt{stop} and \texttt{activeFormat}; \texttt{read} returns 0 when nothing is buffered and a negative number on a hard failure. \texttt{Decoder} has \texttt{open(int fd, int64\_t offset, int64\_t length)}, \texttt{format}, \texttt{read} (positive bytes, 0 for ``call again'', $-1$ for end of stream, below $-1$ for a fatal error), \texttt{durationMs}, \texttt{seekMs}, \texttt{encoderDelayFrames}, \texttt{encoderPaddingFrames}, \texttt{onOutputFormat} and \texttt{close}. \texttt{Encoder} has \texttt{open(int fd, const AudioFormat\&)}, \texttt{encode(const uint8\_t*, int)} and \texttt{close}.
+
+\texttt{ae::\allowbreak Engine} takes ownership of a sink in its constructor and exposes \texttt{play(std::\allowbreak unique\_ptr<Decoder>)}, \texttt{enqueueNext}, \texttt{seekMs}, \texttt{pause}, \texttt{resume}, \texttt{stop}, \texttt{switchSink}, \texttt{setVolume}, \texttt{setVolumeMode}, \texttt{hasHardwareVolume}, \texttt{setEq}, \texttt{state}, \texttt{positionMs} and \texttt{durationMs}, and four setters for callbacks. \texttt{ae::\allowbreak Recorder} takes a source and an encoder, and has \texttt{start(int fd, const AudioFormat\&)}, \texttt{stop} and \texttt{isRecording}.
+
+\section{Threading and Real-Time Rules}\label{sec:threading}
+
+The header says that the callbacks fire from the engine's output thread. Reading \texttt{core/\allowbreak src/\allowbreak engine.cpp} shows that this is only partly true, and callers should rely on Table~\ref{tab:callback-threads} instead.
+
+\begin{apatable}{Thread on Which Each Engine Callback Fires}{tab:callback-threads}
+  \begin{tabular}{@{}L{1.4in}L{1.8in}L{2.3in}@{}}
+    \toprule
+    \stubhead{Callback} & Thread & When \\
+    \midrule
+    Prepared & The caller of \texttt{play} & Synchronously, just before the two threads start. \\
+    Error, invalid format or sink start failure & The caller of \texttt{play} & Synchronously, and \texttt{play} then returns false. \\
+    Error, decode failure & Decode thread & A fatal read result. \\
+    Error, device failure & Output thread & A negative write result. \\
+    Completion & Output thread & After the buffer is drained and the sink has rendered its tail. \\
+    Transition & Decode thread & When a queued successor with the same format replaces the current decoder. \\
+    \bottomrule
+  \end{tabular}
+  \tablenote{The error code of a callback uses the numbers of Table~\ref{tab:results}: 2 for an invalid format, 4 for a device failure, and 5 for a decode failure.}
+\end{apatable}
+
+The rules that follow are read from the code.
+\begin{itemize}
+  \item A callback must be short and must not block, because it runs on a thread that is feeding a device. This is the header's rule and it still holds.
+  \item The engine is \emph{not} a real-time object. Its two threads use mutexes, condition variables, and sleeps of 2 to 30 milliseconds, and the buffer between them blocks. Control calls such as pause, seek, volume, and equalizer retuning take the same mutexes, so they may wait for a write to the sink to return.
+  \item Calling \texttt{stop} or \texttt{ae\_engine\_destroy} from inside a callback is not documented as allowed. The function that stops the engine joins both threads, and a callback runs on one of them, so a call from the decode or output thread is a risk. No test covers it. Post the request to a host thread instead.
+  \item The real-time parts are the backends that run inside a device callback. The JACK process callback takes no lock and does no allocation or input and output; it only reads a lock-free ring and counts underruns. The USB driver reads a lock-free ring once per isochronous packet and locks its memory with \texttt{mlock}, which is non-fatal when it fails. The equalizer and the quantizers are plain arithmetic without allocation, but they run on the output thread, not in a device callback.
+  \item The lock-free ring, \texttt{RingBuffer}, is safe for exactly one producer and one consumer. A second producer or consumer is not supported. Its free-space report is a conservative lower bound.
+  \item The ALSA sink blocks inside \texttt{write} and recovers from underruns itself. The Bluetooth sink keeps the pace by sleeping inside \texttt{write}, on the decode thread of the caller. A stall longer than its cushion is audible.
+  \item A host that wants the engine to play through a sink other than the AAudio speaker must use the C++ classes. The C function \texttt{ae\_engine\_create} always builds an AAudio sink.
+\end{itemize}
+
+\section{A Stale Header Comment}
+The comment at the top of \texttt{audio\_engine.h} says that the header is a ``contract sketch for Phase 2'' that is ``not yet implemented or built.'' This is stale: \texttt{api/\allowbreak src/\allowbreak audio\_engine.cpp} implements every function declared, and the phase notes record Phase 2 as done. The comment is listed in Chapter~\ref{ch:decisions} and was not changed, because this task did not own the header.

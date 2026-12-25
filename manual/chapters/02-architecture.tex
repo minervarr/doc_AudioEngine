@@ -1,0 +1,98 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Architecture}\label{ch:architecture}
+
+This chapter describes how the engine is organized. Each statement about a backend was checked by reading its header and its source file, and the build facts were read from the root \texttt{CMake\allowbreak Lists.txt}.
+
+\section{The Core}
+
+The folder \texttt{core/\allowbreak } holds the contracts and the orchestration. It is built as an interface library called \texttt{ae\_core}, which only adds \texttt{core/\allowbreak include} to the include path and asks for C++17. Table~\ref{tab:core} lists its parts.
+
+\begin{apatable}{Parts of the Core and What Each One Does}{tab:core}
+  \begin{tabular}{@{}L{1.5in}L{4.0in}@{}}
+    \toprule
+    \stubhead{Part} & Role \\
+    \midrule
+    \texttt{AudioFormat} & One concrete stream format: sample rate, channels, bit depth, bytes per sample on the wire (the subslot), and the flags for floating point and for one-bit audio. \\
+    \addlinespace
+    \texttt{AudioSink}, \texttt{AudioSource} & The two device interfaces. Lifecycle: configure, start, write or read repeatedly, stop. A sink also has optional pause, resume, flush, pending-latency and volume members whose default does nothing. \\
+    \addlinespace
+    \texttt{Decoder}, \texttt{Encoder} & The two codec seams. A decoder opens a file descriptor and produces interleaved samples; an encoder takes samples and writes an encoded stream to a file descriptor. \\
+    \addlinespace
+    \texttt{Engine} & The playback orchestrator. It owns one sink and one decoder, runs a decode thread and an output thread, and applies the equalizer between them. It supports play, pause, resume, stop, seek, a queued gapless successor, and a live switch of the sink. \\
+    \addlinespace
+    \texttt{Recorder} & The mirror of the engine for capture: one thread pulls samples from a source and gives them to an encoder. \\
+    \addlinespace
+    \texttt{NativePcmBuffer} & The buffer between the two engine threads: a ring protected by a mutex and a condition variable, with blocking reads and writes, a flush, and an end-of-stream signal. \\
+    \addlinespace
+    \texttt{RingBuffer} & A lock-free ring for exactly one producer and one consumer, used where a real-time callback is involved. \\
+    \addlinespace
+    \texttt{GaplessDecoder} & Trims the encoder delay at the start of a track and holds back the padding at the end, so that two tracks join without a gap. \\
+    \addlinespace
+    \texttt{dsp/\allowbreak } headers & \texttt{EqProcessor} (up to 10 cascaded biquad filters and up to 8 channels, in double precision), \texttt{Requantizer}, \texttt{TpdfQuantizer} and \texttt{NoiseShapedQuantizer} (word-length reduction), \texttt{round.h}, \texttt{wire\_scale.h}, \texttt{audio\_convert.h}, and the one-bit audio packager. \\
+    \bottomrule
+  \end{tabular}
+  \tablenote{The sources are in \texttt{core/\allowbreak include/\allowbreak core/\allowbreak } and \texttt{core/\allowbreak src/\allowbreak } (only \texttt{engine.cpp} and \texttt{recorder.cpp}). The equalizer uses no fused multiply-add and the project never compiles with \texttt{-ffast-math}, so that the same input gives the same bits on ARM and on x86.}
+\end{apatable}
+
+The one-bit audio packager mentioned in the last row is the code that wraps Direct Stream Digital (DSD) samples into ordinary sample words with the alternating marker bytes 0x05 and 0xFA of the DSD over PCM (DoP) standard \parencite{dsdguide2012dop}. A DSD stream is raw one-bit data, so the engine bypasses the equalizer and the software volume for it.
+
+\subsection{Threads Inside the Engine}
+\texttt{Engine::\allowbreak play} configures the sink for the decoder's format, sizes the buffer to one second of audio, starts the sink, and launches two threads. The decode thread reads from the decoder in chunks of 32\,768 bytes and writes into the buffer through the gapless trimmer. The output thread reads chunks of 16\,384 bytes, applies the equalizer in place (unless the stream is one-bit audio), and writes to the sink. Four mutexes exist: one for the sink and the volume state, one for the decoders, one for the equalizer, and one for pausing. Section~\ref{sec:threading} states what this means for callers.
+
+\section{The Backends}
+
+Table~\ref{tab:backends} lists every folder under \texttt{backends/\allowbreak }, what it implements, and whether the root build file compiles it on Linux.
+
+\stepcounter{LT@tables}\begin{apalongtable}{@{}L{0.9in}L{2.1in}L{2.55in}@{}}{Backends, What Each Implements, and How It Is Built}{tab:backends}
+  \toprule
+  \stubhead{Folder} & What the code does & Build state \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \texttt{usb} & \texttt{UsbAudioDriver} (the file \texttt{usb\_audio.cpp} has 2\,992 lines) opens a device, parses the descriptors, and streams isochronous packets with libusb, for Audio Class 1 and 2 \parencite{usbif2006uac2}. \texttt{UsbAudioSink} wraps it as an \texttt{AudioSink}, opened from a file descriptor, with the volume policy and a software gain. & Target \texttt{ae\_usb}, always built, and it needs the vendored libusb. It compiles only \texttt{usb\_audio.cpp}: the file \texttt{usb\_sink.cpp} (the \texttt{AudioSink} wrapper) is compiled by the Android project and by no root target. \\
+  \addlinespace
+  \texttt{alsa} & \texttt{AlsaSink} and \texttt{AlsaSource} write to and read from a kernel PCM device directly, with no sound server; a raw hardware device is exclusive. The sample format falls back from 32 bits to packed 24 bits to 16 bits. & Target \texttt{ae\_alsa}, built on Linux that is not Android; ALSA headers are required. \\
+  \addlinespace
+  \texttt{jack} & \texttt{JackSink} and \texttt{JackSource} are clients of a running JACK server. The sample format is 32-bit floating point at the server's rate. A real-time process callback drains a lock-free ring. & Target \texttt{ae\_jack}, built when \texttt{jack/\allowbreak jack.h} and \texttt{libjack} are found. A warning is printed when no \texttt{jackd} program exists, because that means the library may be the PipeWire one, which the project rejects. \\
+  \addlinespace
+  \texttt{bluetooth} & \texttt{BluetoothSink} sends A2DP from the source side \parencite{bluetoothsig2019a2dp}. It registers its own media endpoint on the system bus, negotiates the subband codec (SBC), encodes with libsbc, and writes Real-time Transport Protocol packets \parencite{schulzrinne2003rtp} to the transport socket. It keeps the pace by sleeping inside \texttt{write}. It is not bit-perfect, because SBC is lossy and the samples are cut to 16 bits first. & Target \texttt{ae\_bluetooth}, built when sd-bus and libsbc are found, and skipped with a status message otherwise. The negotiation code \texttt{a2dp\_sbc.cpp} is pure and is the part under test. \\
+  \addlinespace
+  \texttt{aaudio} & \texttt{AAudioSink} (16-bit stream; a 24-bit source is converted to float and then to dithered 16 bits) and \texttt{AAudioSource} for capture. & Target \texttt{ae\_aaudio}, built only when CMake is told it is Android, and only the sink. \\
+  \addlinespace
+  \texttt{mediacodec} & \texttt{MediaCodecDecoder}, the Android system decoder, used as the fallback when no native decoder matches the stream. & Built only by the Android Gradle project. Its README still says ``not yet implemented'', but the file has 184 lines. \\
+  \addlinespace
+  \texttt{dsd} & Parsers for the DSF and DFF container formats and \texttt{DsdDecoder}, which emits DoP. DSD plays only through a USB converter. & Target \texttt{ae\_dsd}, built when decoders are on (the default). \\
+  \addlinespace
+  \texttt{flac} & \texttt{FlacDecoder} and \texttt{FlacEncoder} over the vendored libFLAC. & Target \texttt{ae\_flac}, built when \texttt{third\_party/\allowbreak flac} is not empty. \\
+  \addlinespace
+  \texttt{mp3} & \texttt{Mp3Decoder} over libmpg123, which always emits signed 16-bit samples, and \texttt{Mp3Encoder} over LAME. & Target \texttt{ae\_mp3} (decoder only) when the mpg123 source has been fetched. The encoder is compiled by the Android project, not by the root build file. \\
+  \addlinespace
+  \texttt{wasapi} & A README only. & Not built. \\
+\end{apalongtable}
+
+Three statements in the table were checked on purpose. First, the \texttt{ae\_usb} target compiles only the driver, so on Linux the desktop tools use the driver and the thin adapter in \texttt{usb\_io.h}, and the sink that the engine uses is not built there. Second, the \texttt{ae\_mp3} target of the root build file lists only \texttt{mp3\_decoder.cpp}; \texttt{mp3\_encoder.cpp} appears only in the Android project, so a desktop program cannot link the MP3 encoder through the root build file today. Third, the FLAC encoder follows the same pattern: the root target \texttt{ae\_flac} compiles only \texttt{flac\_decoder.cpp}.
+
+\subsection{Backend Rules}
+The repository states four rules, and the code follows them in the files that were read. A backend is the only place that includes its library's header. A backend implements the core interfaces and the core never includes a backend. JACK must be the real jack2 library and never the PipeWire one. And the Bluetooth backend owns the stream: one A2DP transport exists per device, owned by whoever registered the endpoint that BlueZ configured, so when a sound server holds the headphones the backend reports that fact instead of streaming into nothing.
+
+\section{The Product Boundary}
+
+The shipped surface is a C interface, declared in \texttt{api/\allowbreak include/\allowbreak audio\_engine.h} and implemented in \texttt{api/\allowbreak src/\allowbreak audio\_engine.cpp}. Chapter~\ref{ch:api} lists it. That implementation includes the AAudio, MediaCodec, FLAC, MP3, USB, and DSD backends directly, so the C interface can only be built where AAudio and MediaCodec exist. In the Linux build, the file \texttt{api/\allowbreak src/\allowbreak audio\_engine.cpp} is not compiled at all; desktop programs use the C++ classes of the core and the backends directly, as the tools in \texttt{tools/\allowbreak } do. Figure~\ref{fig:layers} shows who may depend on whom.
+
+\begin{apafigure}{Layers of the Engine and Their Dependencies}{fig:layers}[A layered diagram. At the top, the host application. Below it, two boxes side by side: the C interface in api, used on Android, and the tools and desktop programs, which use the C++ classes directly. Both point down to a row of backend boxes: usb, alsa, jack, bluetooth, aaudio, mediacodec, flac, mp3, dsd. All backends point down to a wide box at the bottom, the core, which has no operating-system or third-party headers.]
+\figuregraphic{\figurefont\begin{tikzpicture}[
+    box/.style={draw, align=center, inner sep=4pt, minimum height=0.9cm},
+    arr/.style={-{Stealth[length=2.4mm]}, thick}]
+  \node[box, text width=14.6cm] (host) at (0,5.2) {Host application};
+  \node[box, text width=6.9cm] (capi) at (-3.85,3.4) {C interface (\texttt{api/\allowbreak }), used on Android\\\texttt{audio\_engine.h}};
+  \node[box, text width=6.9cm] (tools) at (3.85,3.4) {Desktop programs and \texttt{tools/\allowbreak }\\use the C++ classes directly};
+  \node[box, text width=14.6cm] (back) at (0,1.6) {Backends: \texttt{usb}, \texttt{alsa}, \texttt{jack}, \texttt{bluetooth}, \texttt{aaudio},\\\texttt{mediacodec}, \texttt{flac}, \texttt{mp3}, \texttt{dsd}\\each one is the only includer of its library};
+  \node[box, text width=14.6cm] (core) at (0,-0.4) {\textbf{Core}: interfaces, \texttt{Engine}, \texttt{Recorder}, buffers, DSP\\no operating-system header, no third-party header};
+  \draw[arr] (host.south) ++(-3.85,0) -- (capi.north);
+  \draw[arr] (host.south) ++(3.85,0) -- (tools.north);
+  \draw[arr] (capi.south) -- ++(0,-0.4) -| ([xshift=-3.85cm]back.north);
+  \draw[arr] (tools.south) -- ++(0,-0.4) -| ([xshift=3.85cm]back.north);
+  \draw[arr] (back.south) -- (core.north);
+\end{tikzpicture}}
+\end{apafigure}

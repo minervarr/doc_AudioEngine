@@ -1,0 +1,47 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Introduction}\label{ch:intro}
+
+\section{What the Engine Is}
+\texttt{audio\_engine} is a library written in C++17 that plays audio files, records sound from a microphone, and sends audio to a device. It is meant to be used as first-party code by the author's applications. One part of it, the core, is plain C++ that uses only the standard library: it includes no operating-system header, no Java header, and no third-party header. Everything that touches a device or a codec lives in a separate folder called a backend, and each backend is the only place that includes the header of its own library. The result is that the same playback logic runs on every platform.
+
+The engine's job is the audio pipeline, which the repository's \texttt{CLAUDE.md} states as four stages: SOURCE, BUFFER, DSP, SINK. Here DSP means digital signal processing. Figure~\ref{fig:pipeline} shows them. A source (a decoder that reads a file, or a capture device) produces samples. A buffer decouples the thread that produces samples from the thread that consumes them. The DSP stage applies the parametric equalizer (EQ) and converts sample formats. The sink hands the samples to a device.
+
+\begin{apafigure}{The Four Stages of the Audio Pipeline}{fig:pipeline}[A left-to-right diagram of four boxes joined by arrows. The first box, Source, says device or decoder to engine. The second, Buffer, says the ring between the decode thread and the output thread. The third, DSP, says equalizer and format conversion. The fourth, Sink, says engine to device. Below the boxes, a dashed box reached by a dashed arrow from the sink says that a direct USB sink uses no operating-system mixer and no resampler.]
+\figuregraphic{\figurefont\begin{tikzpicture}[
+    box/.style={draw, align=center, inner sep=5pt, minimum height=1.5cm, text width=2.9cm},
+    arr/.style={-{Stealth[length=2.4mm]}, thick}]
+  \node[box] (src) at (0,0) {\textbf{SOURCE}\\device or decoder\\to engine};
+  \node[box] (buf) at (4.2,0) {\textbf{BUFFER}\\ring between the\\decode and output\\threads};
+  \node[box] (dsp) at (8.4,0) {\textbf{DSP}\\equalizer and\\format conversion};
+  \node[box] (snk) at (12.6,0) {\textbf{SINK}\\engine to device};
+  \draw[arr] (src) -- (buf);
+  \draw[arr] (buf) -- (dsp);
+  \draw[arr] (dsp) -- (snk);
+  \node[draw, dashed, align=center, inner sep=4pt, text width=8cm] (usb) at (8.4,-2.4) {Direct USB sink: no operating-system mixer, no resampler};
+  \draw[arr, dashed] (snk.south) |- (usb.east);
+\end{tikzpicture}}
+\end{apafigure}
+
+\section{The Crown Jewel and the Other Backends}
+The central feature is direct Universal Serial Bus (USB) output. The engine talks to a USB digital-to-analog converter (DAC) with the libusb library, following the USB Audio Class versions 1 and 2 \parencite{usbif2006uac2}. The samples therefore reach the converter without passing through the operating system's mixer, which would otherwise resample, mix, or attenuate them. This is what the author means by a bit-perfect path. The Advanced Linux Sound Architecture (ALSA) and the JACK Audio Connection Kit (JACK2) are the device backends for the desktop. On Android the sink is AAudio, the native audio interface of that system. A Bluetooth backend sends the Advanced Audio Distribution Profile (A2DP) stream from the source side. Windows support through the Windows Audio Session API (WASAPI) is planned and not written. Chapter~\ref{ch:architecture} verifies each backend against the code.
+
+\section{Platforms}
+All platforms are equal peers: each has its own build entry and writes to its own output folder, and no platform is ``the'' project. Table~\ref{tab:platforms} states what exists today, read from the build files.
+
+\begin{apatable}{Platforms and Their State in the Code}{tab:platforms}
+  \begin{tabular}{@{}L{0.75in}L{1.45in}L{1.7in}L{1.65in}@{}}
+    \toprule
+    \stubhead{Platform} & Build entry & Backends that build & State \\
+    \midrule
+    Linux & \texttt{scripts/\allowbreak linux/\allowbreak build.sh}, or CMake and Ninja & USB, ALSA, JACK (needs jack2), Bluetooth (needs sd-bus and libsbc), and the decoders & Built and tested for this manual, Debug configuration. \\
+    \addlinespace
+    Android & \texttt{platform/\allowbreak android/\allowbreak gradlew assembleRelease}, a Gradle project with its own \texttt{CMake\allowbreak Lists.txt} & USB, AAudio, MediaCodec, FLAC, MP3, DSD & Not built here. The phase notes say the code was compile-checked for four ABIs, with on-device testing pending. \\
+    \addlinespace
+    Windows & \texttt{scripts/\allowbreak windows/\allowbreak build.ps1} & USB over libusb is intended; \texttt{backends/\allowbreak wasapi} holds only a README & Parked. Not built or tested here. \\
+    \bottomrule
+  \end{tabular}
+  \tablenote{ABI = application binary interface. The Android row is quoted from the phase notes in \texttt{CLAUDE.md}; no Android tool was run for this manual.}
+\end{apatable}
+
+\section{How to Read This Manual}
+Each chapter says how its claims were checked. Chapter~\ref{ch:architecture} was written by reading the build file and the headers of every backend. Chapter~\ref{ch:api} compares every declaration with \texttt{api/\allowbreak include/\allowbreak audio\_engine.h}. Chapter~\ref{ch:building} lists only commands that worked in the reference run of 2026-12-24 (\texttt{docs/\allowbreak baseline/\allowbreak ctest\_E3.txt}). Chapter~\ref{ch:catalogue} lists every registered test and, honestly, the modules that have none. Chapter~\ref{ch:decisions} records the decisions and limits, and Chapter~\ref{ch:formal} is reserved for the formal proofs. Chapter~\ref{ch:changelog} is the changelog. Where the manual and the older \texttt{README.md} of the repository disagree, the manual follows the code, and Chapter~\ref{ch:decisions} lists the stale statements.

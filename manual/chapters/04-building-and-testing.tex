@@ -1,0 +1,85 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\chapter{Building and Testing}\label{ch:building}
+
+This chapter explains how to build the engine on Linux, how to run its tests, and how to read the result. The commands in the section on configuring and running are the ones that worked in the reference run recorded in \texttt{baseline/\allowbreak ctest\_E3.txt} (2026-12-24T07:27:31Z, host Arch Linux, kernel 7.3.8, CMake 4.5.1 with Ninja). Chapter~\ref{ch:catalogue} describes what each test checks.
+
+\section{Prerequisites}
+
+The engine needs a C++17 compiler and CMake 3.22 or newer. Table~\ref{tab:prereq} lists everything else and what happens when it is missing.
+
+\begin{apatable}{Prerequisites and What Happens Without Them}{tab:prereq}
+  \begin{tabular}{@{}L{1.7in}L{1.9in}L{1.9in}@{}}
+    \toprule
+    \stubhead{Requirement} & Needed for & If it is missing \\
+    \midrule
+    CMake 3.22 or newer, and a C++17 compiler & Everything & The configure step stops. \\
+    \addlinespace
+    The libusb source in \texttt{third\_party/\allowbreak libusb} (a git submodule) & The target \texttt{ae\_usb} & The configuration or the build of \texttt{ae\_usb} fails (the exact point was not tried). The unit tests do not link libusb. \\
+    \addlinespace
+    ALSA development headers & The target \texttt{ae\_alsa} & Configuring fails, because the ALSA package is required on desktop Linux. \\
+    \addlinespace
+    jack2 headers and library (never the PipeWire library) & The target \texttt{ae\_jack} & The target is skipped with a warning. \\
+    \addlinespace
+    sd-bus (from systemd) and libsbc & The target \texttt{ae\_bluetooth} and the three Bluetooth tools & The target is skipped with a status message; the test \texttt{a2dp\_sbc\_test} does not need them. \\
+    \addlinespace
+    \texttt{third\_party/\allowbreak flac}, and the mpg123 source fetched by \texttt{initialize\_files.py} & The targets \texttt{ae\_flac} and \texttt{ae\_mp3} & The target is skipped with a warning. \\
+    \addlinespace
+    Python 3 (standard library only) & \texttt{initialize\_files.py} and the catalogue checker & The script cannot run. \\
+    \bottomrule
+  \end{tabular}
+  \tablenote{The reference run used copies of \texttt{third\_party/\allowbreak } made from the author's own tree, because the clone had empty submodule folders and no network was used. USB = Universal Serial Bus; ALSA = Advanced Linux Sound Architecture.}
+\end{apatable}
+
+\section{Configuring, Building, and Running}
+
+The unit tests exist only in a Debug configuration, because the root file registers them inside a block that runs when the build type is exactly Debug. The three commands below are the ones used for the reference run; the folder name \texttt{build} is a choice.
+
+\begin{verbatim}
+# three sibling folders: src_AudioEngine, doc_AudioEngine, test_AudioEngine
+git -C src_AudioEngine submodule update --init
+python3 src_AudioEngine/initialize_files.py
+cmake -S test_AudioEngine -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+\end{verbatim}
+
+After the division into three repositories the commands are run from the folder that holds the three siblings. The test repository finds the engine in \texttt{../src\_AudioEngine} and this documentation in \texttt{../doc\_AudioEngine}; both can be changed with the CMake cache variables \texttt{AE\_SRC\_DIR} and \texttt{AE\_DOC\_DIR}. The \texttt{.nava} decoder test is added when \texttt{-DAE\_NAVA\_DIR=}\emph{path to musicAudioCreator} is given. The paragraph below describes the reference run of the former single repository.
+
+In the reference run the first two lines fetched the dependencies and are needed only once. The reference run used no other option; the defaults are \texttt{AUDIO\_ENGINE\_BUILD\_DECODERS=ON} and \texttt{AUDIO\_ENGINE\_BUILD\_TOOLS=ON}. The full tree built in 121 Ninja steps with no error. In the former single repository, without \texttt{-DCMAKE\_BUILD\_TYPE=Debug} no test was built; the test repository defaults to Debug.
+
+The script \texttt{scripts/\allowbreak linux/\allowbreak build.sh} of the repository \texttt{src\_AudioEngine} configures and builds into \texttt{build/\allowbreak linux}, and passes its arguments to CMake, so \verb|src_AudioEngine/scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Debug| gives the same tree in that folder. The Android library is built with \verb|platform/android/gradlew assembleRelease|; that command was not run for this manual.
+
+A single test runs with \verb|ctest --test-dir build -R '^NAME$'|, where NAME is the test name. Each of the seven tests is registered with a skip code of 77, the convention of automake: an executable that exits with 77 is reported as skipped. None of the tests needs hardware; only \texttt{audio\_lean\_proofs} can skip, when \texttt{lake} is missing.
+
+\section{Reading the Result}
+
+An exit code of 0 is a pass, 1 is a failure, and 77 is a skip. The tests use no framework; each prints its own checks and returns a nonzero code when any check failed. Two cautions apply. The benchmark \texttt{dsp\_bench} asserts nothing, so its pass only means that it ran to the end. And the digital-signal tests compare the live code with a frozen copy of the old code, so a pass means that the output did not change, and does not by itself mean that the output is correct (Chapter~\ref{ch:catalogue} names the oracle of each test).
+
+\section{The Reference Run}
+
+The reference run reported 7 tests, 7 passed, 0 failed, and 0 skipped, with a total test time of 13.75 seconds (Table~\ref{tab:reference-run}). The run was made with \verb|ctest --timeout 900 -V| on commit \texttt{d563c4c} plus uncommitted local changes (the two guards, the new test \texttt{ring\_buffer\_test} and its registration, and the proofs of the guarded behaviour). The first reference run of the same day, 6 tests on commit \texttt{9bf388d}, is replaced by this one.
+
+\begin{apatable}{Reference Run of 2026-12-24 (Debug Build)}{tab:reference-run}
+  \begin{tabular}{@{}L{1.9in}L{1.2in}C@{}}
+    \toprule
+    \stubhead{Test} & Result & Time (s) \\
+    \midrule
+    \texttt{dsp\_null\_test} & Passed & 0.62 \\
+    \texttt{dsp\_bench} & Passed & 10.21 \\
+    \texttt{a2dp\_sbc\_test} & Passed & 0.00 \\
+    \texttt{requantize\_test} & Passed & 0.06 \\
+    \texttt{ring\_buffer\_test} & Passed & 0.00 \\
+    \texttt{audio\_catalog\_check} & Passed & 0.01 \\
+    \texttt{audio\_lean\_proofs} & Passed & 2.84 \\
+    \bottomrule
+  \end{tabular}
+  \tablenote{Source: \texttt{baseline/\allowbreak ctest\_E3.txt}. The time of \texttt{a2dp\_sbc\_test} is the rounded value that CTest prints.}
+\end{apatable}
+
+\section{Using the Engine From a Program}
+
+On Android, the application links the library that the Gradle project builds and calls the C functions of Chapter~\ref{ch:api}. On Linux, a program links the targets it needs: \texttt{ae\_core} always, and one or more of \texttt{ae\_usb}, \texttt{ae\_alsa}, \texttt{ae\_jack}, \texttt{ae\_bluetooth}, \texttt{ae\_flac}, \texttt{ae\_mp3}, and \texttt{ae\_dsd}. Each target exports its include directory, so the program does not restate paths. The smoke-test programs in \texttt{test\_AudioEngine/\allowbreak tools/\allowbreak } (device lists, capture to a WAV file, play a WAV file) are the working examples; they are built by default by the test repository.
+
+\section{The Catalogue Checker and the Formal Proofs}
+
+The script \texttt{test\_AudioEngine/\allowbreak tools/\allowbreak check\_test\_catalog.py} is run with \verb|python3 -I test_AudioEngine/tools/check_test_catalog.py|. It reads every \verb|add_test(NAME ...)| of the repository's \texttt{CMake\allowbreak Lists.txt} files, expands the names that the loop builds from its variable, and fails when a registered test is not written in code font in Chapter~\ref{ch:catalogue}. Chapter~\ref{ch:catalogue} describes it in full. Two of the seven tests are checks: \texttt{audio\_catalog\_check} runs this script, and \texttt{audio\_lean\_proofs} runs the proof checker, which skips with the code 77 when \texttt{lake} is not installed. Both are described in Chapter~\ref{ch:catalogue}, and the formal proofs in Chapter~\ref{ch:formal}.

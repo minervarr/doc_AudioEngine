@@ -1,0 +1,12 @@
+# LaTeX build products and Lean build cache
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.pdf
+.lake/

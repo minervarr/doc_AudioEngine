@@ -1,0 +1,38 @@
+% SPDX-License-Identifier: AGPL-3.0-or-later
+\DocumentMetadata{lang=en, pdfstandard=ua-2, tagging=on}
+\documentclass[mode=long,lang=en]{apa7x}
+\addbibresource{refs.bib}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\makeatletter
+\DeclareRobustCommand{\_}{\ifmmode\nfss@text{\textunderscore}\else\textunderscore\hspace{0pt}\fi}
+\makeatother
+
+\title{audio\_engine: A Cross-Platform Bit-Perfect Audio Engine}
+\author{Nerio}
+\affiliation{minervarr workspace}
+\documenttype{Technical Manual}
+\submissionnote{Engine manual, written and tested by the author's orchestrated agents}
+\duedate{2026-12-24}
+
+\begin{abstract}
+audio\_engine is a C++ library that plays and records sound on Linux, Android, and Windows. One core that knows nothing about any operating system moves audio from a source, through a buffer and a digital filter stage, to a sink. The sink can be a direct connection to a digital-to-analog converter over the Universal Serial Bus, so that the samples reach the converter without passing through the system mixer. This manual describes the vision and the platforms, the architecture and the backends that exist in the code, the public interface and its threading rules, how to build and test the engine, every registered test with its oracle and its last result, the decisions and known limits (including the fact that the same engine is copied into several applications), and the section reserved for formal verification.
+\end{abstract}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\listoftables
+\listoffigures
+
+\include{chapters/01-introduction}
+\include{chapters/02-architecture}
+\include{chapters/03-api}
+\include{chapters/04-building-and-testing}
+\include{chapters/05-test-catalogue}
+\include{chapters/06-decisions-and-limits}
+\include{chapters/07-formal-verification}
+\include{chapters/08-changelog}
+
+\printreferences
+\end{document}
