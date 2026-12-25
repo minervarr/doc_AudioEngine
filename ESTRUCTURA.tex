@@ -1,0 +1,14 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\begin{document}
+\section*{audio-engine: repository structure}
+Every project has three repositories: source (code and license only), tests and documentation.
+\begin{itemize}
+\item \texttt{src-audio-engine}: main source (portable code and the default Linux build);
+\item \texttt{test-audio-engine}: tests, examples, prototypes and demonstration applications (not products);
+\item \texttt{doc-audio-engine}: documentation.
+\item \texttt{src-android-audio-engine}: platform repository, mounted as a git submodule of \texttt{src-audio-engine} at \texttt{platform/android} (same path as before, so no build path changed).
+\end{itemize}
+To build a platform, initialise its submodule (\texttt{git submodule update --init <path>}) and build from that folder; a clone without submodules contains no code of other platforms.
+\end{document}
