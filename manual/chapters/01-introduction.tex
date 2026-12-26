@@ -33,11 +33,11 @@ All platforms are equal peers: each has its own build entry and writes to its ow
     \toprule
     \stubhead{Platform} & Build entry & Backends that build & State \\
     \midrule
-    Linux & \texttt{scripts/\allowbreak linux/\allowbreak build.sh}, or CMake and Ninja & USB, ALSA, JACK (needs jack2), Bluetooth (needs sd-bus and libsbc), and the decoders & Built and tested for this manual, Debug configuration. \\
+    Linux & \texttt{test\_AudioEngine/scripts/\allowbreak linux/\allowbreak build.sh}, or CMake and Ninja & USB, ALSA, JACK (needs jack2), Bluetooth (needs sd-bus and libsbc), and the decoders & Built and tested for this manual, Debug configuration. \\
     \addlinespace
     Android & \texttt{platform/\allowbreak android/\allowbreak gradlew assembleRelease}, a Gradle project with its own \texttt{CMake\allowbreak Lists.txt} & USB, AAudio, MediaCodec, FLAC, MP3, DSD & Not built here. The phase notes say the code was compile-checked for four ABIs, with on-device testing pending. \\
     \addlinespace
-    Windows & \texttt{scripts/\allowbreak windows/\allowbreak build.ps1} & USB over libusb is intended; \texttt{backends/\allowbreak wasapi} holds only a README & Parked. Not built or tested here. \\
+    Windows & \texttt{test\_AudioEngine/scripts/\allowbreak windows/\allowbreak build.ps1} & USB over libusb is intended; \texttt{backends/\allowbreak wasapi} holds only a README & Parked. Not built or tested here. \\
     \bottomrule
   \end{tabular}
   \tablenote{ABI = application binary interface. The Android row is quoted from the phase notes in \texttt{CLAUDE.md}; no Android tool was run for this manual.}

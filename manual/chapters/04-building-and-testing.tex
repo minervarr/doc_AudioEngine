@@ -37,7 +37,7 @@ The unit tests exist only in a Debug configuration, because the root file regist
 \begin{verbatim}
 # three sibling folders: src_AudioEngine, doc_AudioEngine, test_AudioEngine
 git -C src_AudioEngine submodule update --init
-python3 src_AudioEngine/initialize_files.py
+python3 test_AudioEngine/scripts/initialize_files.py
 cmake -S test_AudioEngine -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -47,7 +47,7 @@ After the division into three repositories the commands are run from the folder 
 
 In the reference run the first two lines fetched the dependencies and are needed only once. The reference run used no other option; the defaults are \texttt{AUDIO\_ENGINE\_BUILD\_DECODERS=ON} and \texttt{AUDIO\_ENGINE\_BUILD\_TOOLS=ON}. The full tree built in 121 Ninja steps with no error. In the former single repository, without \texttt{-DCMAKE\_BUILD\_TYPE=Debug} no test was built; the test repository defaults to Debug.
 
-The script \texttt{scripts/\allowbreak linux/\allowbreak build.sh} of the repository \texttt{src\_AudioEngine} configures and builds into \texttt{build/\allowbreak linux}, and passes its arguments to CMake, so \verb|src_AudioEngine/scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Debug| gives the same tree in that folder. The Android library is built with \verb|platform/android/gradlew assembleRelease|; that command was not run for this manual.
+The script \texttt{scripts/\allowbreak linux/\allowbreak build.sh} of the repository \texttt{test\_AudioEngine} configures, builds and tests into \texttt{build/\allowbreak linux}, and passes its arguments to CMake, so \verb|test_AudioEngine/scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Debug| gives the same tree in that folder. The Android library module is no longer a repository: see \texttt{ANDROID\_RECIPE.tex} in this repository and the runnable copy \texttt{test\_AudioEngine/android\_example/} (built with its \verb|gradlew assembleRelease|; that command was not run for this manual).
 
 A single test runs with \verb|ctest --test-dir build -R '^NAME$'|, where NAME is the test name. Each of the seven tests is registered with a skip code of 77, the convention of automake: an executable that exits with 77 is reported as skipped. None of the tests needs hardware; only \texttt{audio\_lean\_proofs} can skip, when \texttt{lake} is missing.
 

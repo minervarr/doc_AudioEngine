@@ -1,3 +1,9 @@
+> **REFACTOR 2026-12-26 (read first).** `src_AudioEngine` now holds only the essential code (see its `ESSENCE.tex`).
+> Moved: `core/include` -> `include`, `core/src` -> `src` (no `core/` wrapper); `scripts/{linux,windows}` and
+> `initialize_files.py` -> `test_AudioEngine/scripts/` (they build/test from there); the submodule `platform/android`
+> (repo `src_android_AudioEngine`, kept on GitHub) -> recipe `doc_AudioEngine/ANDROID_RECIPE.tex` + runnable copy
+> `test_AudioEngine/android_example/`. Build now: `test_AudioEngine/scripts/linux/build.sh`. Paths below older than this note may still say `core/` or `platform/android`.
+
 > **Split layout (2026-12-25).** This README described the former single repository `audio_engine`. It is now
 > three siblings: `src_AudioEngine` (engine source + build), `doc_AudioEngine` (this repo), `test_AudioEngine`
 > (tests, benchmark, smoke tools). Paths below are the OLD ones; see CLAUDE.md for the old-to-new table.
