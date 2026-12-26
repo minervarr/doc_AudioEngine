@@ -41,4 +41,23 @@ $2^{24}$ & 31.13 & 26.45 & 31.11 & 14.26 \\
 \end{tabular}
 \end{apatable}
 The proof is in test-audio-engine/lean/AudioProofs.lean and uses no sorry. It covers the integer model; the float conversion is exact because every numerator has 24 bits, and the shader uses precise operations. Not proved: that the shader equals the model, which gpu\_dither\_test checks on both devices.
+\section{Classification of Every Calculation}
+Each row is a calculation of the audit with its file and line. Intensity is the arithmetic per byte moved; the copy rates are those measured above.
+\begin{apatable}{Calculation-Level Classification}{tab:l}
+\footnotesize
+\begin{tabular}{@{}p{4.0cm}p{3.0cm}p{2.2cm}p{5.4cm}@{}}\toprule
+\textbf{Where} & \textbf{Calculation} & \textbf{Class} & \textbf{Justification} \\ \midrule
+\texttt{core/\allowbreak{}dsp/\allowbreak{}requantize.h:71-120} & \texttt{Requantizer::process}: scale, clamp, round, pack & PROBABLY VIABLE & Per-sample independent, but input is double and the Intel GPU has no fp64; 8 bytes in, 2 out. Only the float dither path was ported. \\
+\texttt{core/\allowbreak{}dsp/\allowbreak{}requantize.h:153-160} & LCG, \texttt{uniform}, \texttt{tpdf} & VIABLE & Independent after the proved jump-ahead (implemented, bit-exact). \\
+\texttt{core/\allowbreak{}dsp/\allowbreak{}round.h:47-52, 80-86} & \texttt{roundHalfEven}, \texttt{roundHalfAway} & NOT VIABLE & Scalar helper, hardware-defined. \\
+\texttt{core/\allowbreak{}dsp/\allowbreak{}wire\_\allowbreak{}scale.h:25-37} & integer limits as float and double & NOT VIABLE & Constants. \\
+\texttt{core/\allowbreak{}dsp/\allowbreak{}audio\_\allowbreak{}convert.h:52-100} & \texttt{floatToInt16Dither} & VIABLE & Implemented as dither\_jump.comp; 2.43 M samples identical; RTX wins from $2^{16}$, Intel at $2^{24}$. \\
+\texttt{core/\allowbreak{}dsp/\allowbreak{}audio\_\allowbreak{}convert.h:15-35} & \texttt{DitherLCG}, \texttt{nextTPDF} & VIABLE & Same jump formula, implemented. \\
+\texttt{core/\allowbreak{}dsp/\allowbreak{}dither.h:78-79, 134-135} & \texttt{next() - next()} in the TPDF quantisers & PROBABLY VIABLE & Same formula in the quantisers; not ported. \\
+\texttt{backends/\allowbreak{}alsa/\allowbreak{}alsa\_\allowbreak{}format.h:9-36} & bit depth to ALSA format and back & NOT VIABLE & Table lookup. \\
+\texttt{core/\allowbreak{}buffer/\allowbreak{}ring\_\allowbreak{}buffer.h, backends/\allowbreak{}usb/\allowbreak{}usb\_\allowbreak{}pack.h, backends/\allowbreak{}bluetooth/\allowbreak{}a2dp\_\allowbreak{}sbc.cpp} & ring indices, USB packing, SBC and RTP fields & NOT VIABLE & Small integer bookkeeping in the real-time path. \\
+\texttt{backends/\allowbreak{}flac, mp3, dsd, nava} & decoders and encoders & NOT VIABLE & Codec wrappers, serial bit-streams. \\
+\bottomrule
+\end{tabular}
+\end{apatable}
 \end{document}
