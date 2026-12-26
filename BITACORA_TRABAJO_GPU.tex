@@ -21,27 +21,74 @@ The engine lives in three repositories: src-audio-engine (the essential code), t
 \footnotesize
 \begin{tabular}{@{}p{1.3cm}p{1.9cm}p{11.4cm}@{}}\toprule
 \textbf{Commit} & \textbf{Date} & \textbf{Message} \\ \midrule
+\texttt{2aa0a4b} & 2026-12-26 & LCG two-step jump in Requantizer and DitherLCG (same bits; 1.08x-1.17x on the 16-bit paths) \\
 \bottomrule
 \end{tabular}
 \end{apatable}
+\subsection{Files changed}
+\begin{itemize}
+\item \texttt{core/\allowbreak{}include/\allowbreak{}core/\allowbreak{}dsp/\allowbreak{}audio\_convert.h}
+\item \texttt{core/\allowbreak{}include/\allowbreak{}core/\allowbreak{}dsp/\allowbreak{}requantize.h}
+\end{itemize}
 \section{Repository test-audio-engine}
 \subsection{Commits of the session}
 \begin{apatable}{Commits of test-audio-engine}{tab:test}
 \footnotesize
 \begin{tabular}{@{}p{1.3cm}p{1.9cm}p{11.4cm}@{}}\toprule
 \textbf{Commit} & \textbf{Date} & \textbf{Message} \\ \midrule
+\texttt{7f85945} & 2026-12-26 & Lean additions (LCG jump, converter, float constants), audio\_math\_test, requantizer benchmark \\
+\texttt{d6fa235} & 2026-12-26 & GPU dither: jump-ahead shader (any sample from its index), gpu\_dither\_test bit-exact on 2 GPUs, Lean jump-ahead theorems \\
 \bottomrule
 \end{tabular}
 \end{apatable}
+\subsection{Files added}
+\begin{itemize}
+\item \texttt{gpu/\allowbreak{}dither\_jump.comp}
+\item \texttt{lean/\allowbreak{}.gitignore}
+\item \texttt{lean/\allowbreak{}AudioProofs.lean}
+\item \texttt{lean/\allowbreak{}Vectors.lean}
+\item \texttt{lean/\allowbreak{}lake-manifest.json}
+\item \texttt{lean/\allowbreak{}lakefile.toml}
+\item \texttt{lean/\allowbreak{}lean-toolchain}
+\item \texttt{tests/\allowbreak{}audio\_math\_test.cpp}
+\item \texttt{tests/\allowbreak{}gpu\_dither\_test.cpp}
+\item \texttt{tests/\allowbreak{}lcg\_vectors.inc}
+\item \texttt{tests/\allowbreak{}requantize\_bench.cpp}
+\item \texttt{tests/\allowbreak{}requantize\_reference.h}
+\end{itemize}
+\subsection{Files changed}
+\begin{itemize}
+\item \texttt{CMakeLists.txt}
+\end{itemize}
 \section{Repository doc-audio-engine}
 \subsection{Commits of the session}
 \begin{apatable}{Commits of doc-audio-engine}{tab:doc}
 \footnotesize
 \begin{tabular}{@{}p{1.3cm}p{1.9cm}p{11.4cm}@{}}\toprule
 \textbf{Commit} & \textbf{Date} & \textbf{Message} \\ \midrule
+\texttt{a8d3ff7} & 2026-12-26 & APA 7 audit report; test catalogue entry for audio\_math\_test \\
+\texttt{d4d4a83} & 2026-12-26 & Test catalogue: gpu\_dither\_test \\
+\texttt{22c614f} & 2026-12-26 & GPU viability report (APA 7) \\
+\texttt{35d7add} & 2026-12-26 & GPU report: calculation-level classification with file and line, byte-map proxy benchmark, epub verdict corrected \\
+\texttt{b367439} & 2026-12-26 & GPU inventory: every function of the engine with file, line and class; report section \\
+\texttt{ea4cde0} & 2026-12-26 & GPU inventory: 280 more loop functions reviewed by hand; EQ variants reclassified \\
+\texttt{820e0df} & 2026-12-26 & GPU inventory: 122 scalar arithmetic helpers reviewed by hand (582 functions reviewed in all) \\
+\texttt{5a36fa4} & 2026-12-26 & Work log of the 2026-12-26 session: commits, files, tests, proofs, decisions \\
 \bottomrule
 \end{tabular}
 \end{apatable}
+\subsection{Files added}
+\begin{itemize}
+\item \texttt{AUDITORIA\_AudioEngine.tex}
+\item \texttt{BITACORA\_TRABAJO\_GPU.tex}
+\item \texttt{GPU\_AudioEngine.tex}
+\item \texttt{GPU\_INVENTARIO.csv}
+\item \texttt{refs.bib}
+\end{itemize}
+\subsection{Files changed}
+\begin{itemize}
+\item \texttt{manual/\allowbreak{}chapters/\allowbreak{}05-test-catalogue.tex}
+\end{itemize}
 \section{How to Reproduce}
 Build and run from a build directory under /home/nerio/pkg\_t30 (never in /tmp): \texttt{cmake -S test-audio-engine -B build \&\& cmake --build build \&\& ctest --test-dir build}. The optional GPU tests need the sibling src-vulkan-compute-engine and glslc (or slangc for the font engine); they skip with exit code 77 without a Vulkan device. The Lean proofs are in test-audio-engine/lean (\texttt{lake build}); they contain no sorry.
 \section{What Is Proved and What Is Not}
