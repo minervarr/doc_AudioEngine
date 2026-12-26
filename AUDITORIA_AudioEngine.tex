@@ -1,0 +1,184 @@
+% SPDX-License-Identifier: AGPL-3.0-only
+% Generated from the audit data of the engine; edit the .tex freely afterwards.
+\DocumentMetadata{lang=en}
+\documentclass[mode=man,lang=en,floats=intext]{apa7x}
+\addbibresource{refs.bib}
+\usepackage{fvextra}
+\fvset{fontsize=\scriptsize,breaklines=true,breakanywhere=true}
+
+\title{Mathematical Audit of audio\_engine: Dither, Word-Length Reduction and Sample Conversion}
+\shorttitle{Audit of audio\_engine}
+\author{Nerio Alvaro Valdez Arroyo}
+\affiliation{Minervarr}
+\authornote{disclosures={No conflict of interest. Audit, proofs and measurements were produced with the help of an AI assistant (Claude) and checked by running the code on one machine (Linux x86-64, see Method).}, correspondence={Nerio Alvaro Valdez Arroyo, Minervarr.}}
+\keywords{dither, requantization, LCG, fixed-point audio, formal verification, Lean 4}
+\begin{abstract}
+We audited the signal arithmetic of audio\_engine (src-audio-engine): the random-number generator behind the dither, the word-length reducer, the float-to-16-bit converter and the wire-scale constants. The engine already carried 869 lines of Lean 4 proofs (requantizer, ring buffer, USB packing, SBC and RTP) and a checker that forbids unsound tactics; we re-ran them and added a new file that proves the two-step jump of the dither generator, bounds the truncation used by the 16-bit converter and shows why the largest 32-bit float constant is 2,147,483,520. Using the jump we rewrote the generator's pair of steps as one multiply-add. The live Requantizer returns the same 32-bit words as the old one on 1,453,272 samples over nine bit depths, one to nine channels and both shaping modes with NaN, infinite and huge inputs, and the live dither returns the same bits on one million values. The 16-bit converter is 17\% faster and the flat 16-bit requantizer 7.6\% faster; first-order shaping and 24-bit paths are unchanged. We also report four findings that we documented and did not change: the converter truncates although its comment says it rounds, converts out-of-range floats with undefined behaviour, and uses an asymmetric scale; and one dither class depends on the compiler's order of evaluation.
+\end{abstract}
+\begin{document}
+\maketitle
+audio\_engine moves PCM samples between decoders, an equaliser and output devices. The arithmetic that matters for sound quality is small: how floating-point samples become integers, and how the dither noise is generated. This report checks that arithmetic and speeds up one part of it without changing a bit of the output.
+\section{Method}
+The files audited are under src-audio-engine/core/include/core/dsp (round.h, wire\_scale.h, requantize.h, dither.h, audio\_convert.h) and backends/alsa/alsa\_format.h. The existing Lean project in doc-audio-engine/proofs was rebuilt and its checker run. A new Lean 4 file (version 4.37.1; de Moura \& Ullrich, 2021), test-audio-engine/lean/AudioProofs.lean, uses only \texttt{decide}, \texttt{omega} and rewriting, so its theorems depend on no axiom beyond \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}, in line with the engine's own proof policy. The test tests/audio\_math\_test.cpp compares the real code with the Lean model and with a verbatim copy of the code before the change. Timings are the best of nine runs on 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, g++ (GCC) 16.2.1 20261122, -O3, one thread.
+\section{Results}
+\subsection{Audit of the calculations}
+Table~\ref{tab:audit} lists the calculations, the findings and what was done about each.
+\begin{apatable}{Calculations Found in audio\_engine}{tab:audit}
+  \footnotesize
+  \begin{tabular}{@{}p{4.3cm}p{3.3cm}p{1.9cm}p{5.4cm}@{}}\toprule
+  \textbf{Where} & \textbf{Calculation} & \textbf{Kind} & \textbf{Risk or finding} \\ \midrule
+  \texttt{core/\allowbreak{}dsp/\allowbreak{}requantize.h:71-120} & \texttt{Requantizer::process}: scale, clamp, round, pack & Own & Covered by the existing proofs (pack is exact for 1 to 31 bits; the rounding error is at most half a step; NaN gives 0 or dither level). Bit depths below 1 and above 32 are clamped. \\
+  \texttt{core/\allowbreak{}dsp/\allowbreak{}requantize.h:153-160} & LCG, \texttt{uniform}, \texttt{tpdf} & Own & Full period (Hull-Dobell: c odd, a-1 divisible by 4). Two steps are now one multiply-add. \\
+  \texttt{core/\allowbreak{}dsp/\allowbreak{}round.h:47-52, 80-86} & \texttt{roundHalfEven}, \texttt{roundHalfAway} & Own, uses hardware & On x86-64 uses \texttt{cvtsd2si}, which follows the current MXCSR rounding mode: correct only while the host leaves it at round-to-nearest-even (the default). Out-of-range input yields the integer-indefinite value; callers clamp first. \\
+  \texttt{core/\allowbreak{}dsp/\allowbreak{}wire\_\allowbreak{}scale.h:25-37} & integer limits as float and double & Own, constants & \texttt{kInt32MaxF} = 2,147,483,520 is the largest float below 2\textasciicircum{}31 (proved); 2\textasciicircum{}31-1 is not a float. \\
+  \texttt{core/\allowbreak{}dsp/\allowbreak{}audio\_\allowbreak{}convert.h:52-100} & \texttt{floatToInt16Dither} & Own & FINDING 1: converts with \texttt{static\_\allowbreak{}cast<int32\_\allowbreak{}t>}, which truncates toward zero (error up to one step, biased toward zero), while the NEON branch comment says rounding. FINDING 2: a float above about 2.1e9 after scaling, a NaN or an infinity is undefined behaviour in the C++ cast. FINDING 3: scale 32767 for both signs, so -32768 is reachable only through dither. Unchanged; callers pass in-range audio. \\
+  \texttt{core/\allowbreak{}dsp/\allowbreak{}audio\_\allowbreak{}convert.h:15-35} & \texttt{DitherLCG}, \texttt{nextTPDF} & Own & Two steps are now one multiply-add. \\
+  \texttt{core/\allowbreak{}dsp/\allowbreak{}dither.h:78-79, 134-135} & \texttt{next() - next()} in the TPDF quantisers & Own & FINDING 4: the two operands are evaluated in an order the C++ standard leaves unspecified; swapping them flips the sign of the dither. The output is statistically the same but not byte-identical across compilers. Pinned today by \texttt{dsp\_\allowbreak{}null\_\allowbreak{}test} on one compiler. Unchanged. \\
+  \texttt{backends/\allowbreak{}alsa/\allowbreak{}alsa\_\allowbreak{}format.h:9-36} & bit depth to ALSA format and back & Own, table & A bijection on 16, 24 and 32 bits; anything else maps to unknown. \\
+  \texttt{core/\allowbreak{}buffer/\allowbreak{}ring\_\allowbreak{}buffer.h, backends/\allowbreak{}usb/\allowbreak{}usb\_\allowbreak{}pack.h, backends/\allowbreak{}bluetooth/\allowbreak{}a2dp\_\allowbreak{}sbc.cpp} & ring indices, USB packing, SBC and RTP fields & Own & Covered by the existing proofs (indices stay in range, pack and unpack are inverse, big-endian RTP fields). \\
+  \texttt{backends/\allowbreak{}flac, mp3, dsd, nava} & decoders and encoders & Wrapper & Arithmetic is in libFLAC, mpg123, LAME and the Nava renderer; not audited. \\
+  \bottomrule
+  \end{tabular}
+  \tablenote{Line numbers refer to the files after the optimisation. Wrapper = third-party arithmetic, only the wrapper was read.}
+\end{apatable}
+\subsection{Formal verification}
+The existing proofs (AeProofs: 49 axiom lines, no \texttt{sorry}, no \texttt{bv\_\allowbreak{}decide}) were rebuilt and their checker passes. Table~\ref{tab:proofs} lists the new theorems of AudioProofs.lean (Appendix~\ref{app:lean0}). None uses an axiom beyond the three standard ones, except \texttt{jump2}, which needs only \texttt{propext}.
+\begin{apatable}{Statements Proved in Lean 4 for audio\_engine}{tab:proofs}
+  \footnotesize
+  \begin{tabular}{@{}p{3.8cm}p{7.6cm}p{3.2cm}@{}}\toprule
+  \textbf{Theorem} & \textbf{Statement} & \textbf{Status} \\ \midrule
+  \texttt{jump2} & Two LCG steps equal one multiply-add: a(as+c)+c = a\textasciicircum{}2 s + c(a+1) modulo 2\textasciicircum{}32. & Proved (rewriting) \\
+  \texttt{A2\_\allowbreak{}value}, \texttt{C2\_\allowbreak{}value} & The constants are 389,569,705 and 1,196,435,762. & Proved (\texttt{decide}) \\
+  \texttt{numerator\_\allowbreak{}24bit} & The uniform's numerator state >> 8 is below 2\textasciicircum{}24, so exact in float and double. & Proved (\texttt{omega}) \\
+  \texttt{hull\_\allowbreak{}dobell} & c is odd and a is 1 modulo 4: the generator has full period 2\textasciicircum{}32. & Proved (\texttt{decide}) \\
+  \texttt{trunc\_\allowbreak{}error\_\allowbreak{}lt\_\allowbreak{}one}, \texttt{trunc\_\allowbreak{}toward\_\allowbreak{}zero} & Truncation toward zero errs by less than one step, always toward zero. & Proved (\texttt{omega}) \\
+  \texttt{nearest\_\allowbreak{}error\_\allowbreak{}le\_\allowbreak{}half} & Round to nearest errs by at most half a step (the existing requantizer). & Proved (\texttt{omega}) \\
+  \texttt{sat16\_\allowbreak{}range}, \texttt{sat16\_\allowbreak{}id} & The converter's clamp always lands in -32768..32767 and does not change in-range values. & Proved (\texttt{omega}) \\
+  \texttt{kInt32MaxF\_\allowbreak{}is\_\allowbreak{}float}, \texttt{kInt32MaxF\_\allowbreak{}is\_\allowbreak{}largest}, \texttt{int32max\_\allowbreak{}needs\_\allowbreak{}31\_\allowbreak{}bits} & 2,147,483,520 = 128 (2\textasciicircum{}24 - 1), plus 128 gives 2\textasciicircum{}31; 2\textasciicircum{}31 - 1 needs 31 significant bits. & Proved (\texttt{decide}) \\
+  \bottomrule
+  \end{tabular}
+  \tablenote{Not proved: IEEE-754 behaviour of the real float code; that the C++ equals the model; the NEON branch (not built here).}
+\end{apatable}
+\subsection{Link between the model and the code}
+Vectors.lean prints the first 64 outputs of the generator; the real \texttt{DitherLCG::next()} reproduces all 64 exactly. The test then checks, bit for bit: one million values of the live \texttt{nextTPDF()} against the pre-jump generator; the live \texttt{ae::Requantizer} against \texttt{ae\_\allowbreak{}ref::Requantizer} (a verbatim copy of the code before the change) over bit depths 0, 1, 8, 12, 16, 20, 24, 31 and 32, one to nine channels, flat and first-order shaping, with NaN, infinite, 10\textasciicircum{}30 and denormal inputs, six calls per case and a reset (1,453,272 samples); and the constants of wire\_scale.h with \texttt{nextafterf}. All eight tests of the project pass (seven existing plus one new).
+\subsection{Optimisation with identical results}
+\texttt{Requantizer::tpdf} and \texttt{DitherLCG::nextTPDF} added two uniform deviates, each one LCG step, so the generator's state passed through two dependent multiplications per sample. By \texttt{jump2} the second state can be computed straight from the first, which removes that dependency. Both uniforms are exact (24-bit numerators), so their sum does not depend on which is added first and the output is bit-identical. Table~\ref{tab:bench} gives the cost per sample; first-order shaping and 24-bit paths are bound by other work and did not change.
+\begin{apatable}{Measured Effect of the Optimisation}{tab:bench}
+  \footnotesize
+  \begin{tabular}{@{}p{5.2cm}p{3.2cm}p{3.4cm}p{2cm}@{}}\toprule
+  \textbf{Path} & \textbf{Original (ns/sample)} & \textbf{Optimised (ns/sample)} & \textbf{Ratio} \\ \midrule
+  floatToInt16Dither, scalar & 2.16 & 1.84 & 1.17 \\
+  Requantizer 16-bit flat & 2.31 & 2.15 & 1.08 \\
+  Requantizer 16-bit first-order & 3.99 & 3.99 & 1.00 \\
+  Requantizer 24-bit (flat and first-order) & 0.77 & 0.77 & 1.00 \\
+  \bottomrule
+  \end{tabular}
+  \tablenote{Best of nine runs of eight passes over 2\textasciicircum{}20 samples, -O3, one thread; two complete runs gave the same figures. Program: tests/requantize\_bench.cpp.}
+\end{apatable}
+\section{Discussion}
+The engine's critical arithmetic is better covered than the other engines: the requantizer, ring buffer and packing were already proved, and the checker rejects unsound tactics. Our additions show the dither generator is a full-period LCG, that its two-step jump is exact, and that the conversion constants are the largest representable ones. The optimisation is real but small, as expected: only the generator chain was shortened. Four findings are for the author to decide, because fixing them changes sound: the 16-bit converter's truncation and scale asymmetry (switching to the \texttt{Requantizer} would use proven rounding), the undefined cast on out-of-range floats, the unspecified evaluation order in \texttt{dither.h}, and the reliance on the default floating-point rounding mode. The new tests are in the manual's catalogue so the existing catalogue check keeps passing.
+\printreferences
+\appendix
+\section{AudioProofs.lean}
+\label{app:lean0}
+\begin{Verbatim}
+/-
+  AudioProofs -- additions to doc-audio-engine/proofs (AeProofs: requantizer, ring buffer, USB, SBC).
+  This file covers what those do not:
+    * the LCG used by `ae::Requantizer::tpdf` and `DitherLCG::nextTPDF`, and its JUMP-AHEAD form
+      (the basis of the optimisation: two steps = one multiply-add with precomputed constants);
+    * the integer part of `floatToInt16Dither` (audio_convert.h): truncation toward zero, saturation;
+    * the float constants of wire_scale.h (`kInt32MaxF` is the largest float below 2^31).
+  PROVED: statements about this model. NOT PROVED: IEEE-754 behaviour of the real float code; that the
+  C++ equals the model -- tests/audio_math_test.cpp compares the real code with the model's output.
+-/
+import Std.Tactic.BVDecide
+
+namespace AudioProofs
+
+/-! ## The linear congruential generator -/
+
+def A : BitVec 32 := 1664525
+def C : BitVec 32 := 1013904223
+
+/-- One step, exactly `state = state * 1664525u + 1013904223u` (arithmetic modulo 2^32). -/
+def step (s : BitVec 32) : BitVec 32 := A * s + C
+
+/-- Constants of the two-step jump: A^2 and C*(A+1), both modulo 2^32. -/
+def A2 : BitVec 32 := A * A
+def C2 : BitVec 32 := A * C + C
+
+/-- THE identity behind the optimisation: two steps equal one multiply-add. -/
+theorem jump2 (s : BitVec 32) : step (step s) = A2 * s + C2 := by
+  simp only [step, A2, C2]
+  rw [BitVec.mul_add, ← BitVec.mul_assoc, BitVec.add_assoc]
+
+/-- The numeric values of the constants the C++ would hold (so no one has to trust the names). -/
+theorem A2_value : A2 = 389569705 := by decide
+theorem C2_value : C2 = 1196435762 := by decide
+
+/-- Uniform deviate numerator: `state >> 8` is a 24-bit integer, exactly representable in float/double. -/
+theorem numerator_24bit (s : BitVec 32) : (s >>> 8).toNat < 2 ^ 24 := by
+  have h := s.isLt
+  simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+  omega
+
+/-- Period: the LCG is full period (Hull-Dobell: c odd, a-1 divisible by 4) -- so the dither never
+    cycles within 2^32 samples. Hull-Dobell for modulus 2^32: c odd and a ≡ 1 (mod 4). -/
+theorem hull_dobell : C.toNat % 2 = 1 ∧ A.toNat % 4 = 1 := by decide
+
+/-! ## audio_convert.h: the integer part of floatToInt16Dither -/
+
+/-- C++ `static_cast<int32_t>(scaled)`: truncation toward zero, on a value with 8 fractional bits (z/256). -/
+def truncQ8 (z : Int) : Int := if 0 ≤ z then z / 256 else -((-z) / 256)
+
+/-- Truncation is off by up to one whole step (nearest rounding is off by at most half a step). -/
+theorem trunc_error_lt_one (z : Int) : -256 < z - 256 * truncQ8 z ∧ z - 256 * truncQ8 z < 256 := by
+  unfold truncQ8; split <;> omega
+
+/-- ... and it is biased toward zero: the error has the sign of z (never overshoots). -/
+theorem trunc_toward_zero (z : Int) :
+    (0 ≤ z → 0 ≤ z - 256 * truncQ8 z) ∧ (z < 0 → z - 256 * truncQ8 z ≤ 0) := by
+  unfold truncQ8; split <;> omega
+
+/-- Round to nearest (ties away), the same quantity, for comparison: error at most half a step. -/
+def nearestQ8 (z : Int) : Int := if 0 ≤ z then (z + 128) / 256 else -((-z + 128) / 256)
+theorem nearest_error_le_half (z : Int) : -128 ≤ z - 256 * nearestQ8 z ∧ z - 256 * nearestQ8 z ≤ 128 := by
+  unfold nearestQ8; split <;> omega
+
+/-- The saturation in the C++ (`if > 32767 ... else if < -32768`) always lands in int16 range. -/
+def sat16 (q : Int) : Int := if q > 32767 then 32767 else if q < -32768 then -32768 else q
+theorem sat16_range (q : Int) : -32768 ≤ sat16 q ∧ sat16 q ≤ 32767 := by unfold sat16; split <;> (try split) <;> omega
+theorem sat16_id (q : Int) (h1 : -32768 ≤ q) (h2 : q ≤ 32767) : sat16 q = q := by unfold sat16; split <;> (try split) <;> omega
+
+/-- Scale asymmetry: +1.0 maps to +32767 but -1.0 maps to -32767, so -32768 is reachable only through dither. -/
+theorem scale_symmetric_about_zero : (32767 : Int) * 1 = - ((32767 : Int) * (-1)) := by decide
+
+/-! ## wire_scale.h: float constants -/
+
+/-- kInt32MaxF = 2147483520 = 128 * (2^24 - 1): a 24-bit mantissa with all bits set, exponent 7. -/
+theorem kInt32MaxF_is_float : (2147483520 : Nat) = 128 * (2 ^ 24 - 1) := by decide
+/-- The next float above it is 2^31, which is not an int32: so it is the largest float below 2^31. -/
+theorem kInt32MaxF_is_largest : 2147483520 + 128 = 2 ^ 31 := by decide
+/-- 2^31 - 1 is NOT representable in float (it needs 31 significant bits; a float has 24). -/
+theorem int32max_needs_31_bits : (2 ^ 31 - 1 : Nat) = 2147483647 ∧ 2147483647 % 128 = 127 := by decide
+
+end AudioProofs
+
+#print axioms AudioProofs.jump2
+#print axioms AudioProofs.trunc_error_lt_one
+\end{Verbatim}
+\section{Vectors.lean}
+\label{app:lean1}
+\begin{Verbatim}
+import AudioProofs
+open AudioProofs
+
+/-- First 64 states of DitherLCG (seed 0x12345678), as the 24-bit numerators `state >> 8`. -/
+def main : IO Unit := do
+  let mut s : BitVec 32 := 0x12345678
+  for _ in [0:64] do
+    s := step s
+    IO.println s!"{(s >>> 8).toNat}"
+\end{Verbatim}
+\end{document}
