@@ -501,10 +501,10 @@ core/include/core/dsp/eq_processor.h,278,processGenericCascade,18,4,PROBABLY VIA
 core/include/core/dsp/eq_processor.h,302,quantize32,8,0,NOT VIABLE,"no loop: one scalar evaluation per call, no data volume"
 core/include/core/dsp/eq_processor.h,317,quantize16,8,0,NOT VIABLE,"no loop: one scalar evaluation per call, no data volume"
 core/include/core/dsp/eq_processor.h,326,quantize24,8,0,NOT VIABLE,"no loop: one scalar evaluation per call, no data volume"
-core/include/core/dsp/eq_processor.h,341,processFloat,13,3,NOT VIABLE,"loop over containers, strings or control flow; almost no arithmetic"
-core/include/core/dsp/eq_processor.h,355,process16,13,3,NOT VIABLE,"loop over containers, strings or control flow; almost no arithmetic"
+core/include/core/dsp/eq_processor.h,341,processFloat,13,3,PROBABLY VIABLE,IIR recurrence; same
+core/include/core/dsp/eq_processor.h,355,process16,13,3,PROBABLY VIABLE,IIR recurrence; same
 core/include/core/dsp/eq_processor.h,369,process24,24,3,PROBABLY VIABLE,IIR recurrence; same
-core/include/core/dsp/eq_processor.h,394,process32,13,3,NOT VIABLE,"loop over containers, strings or control flow; almost no arithmetic"
+core/include/core/dsp/eq_processor.h,394,process32,13,3,PROBABLY VIABLE,IIR recurrence; same
 core/include/core/dsp/requantize.h,63,reset,4,1,NOT VIABLE,"loop over containers, strings or control flow; almost no arithmetic"
 core/include/core/dsp/requantize.h,71,process,47,5,PROBABLY VIABLE,per-sample independent dither/requantize; the dither part is built (jump-ahead shader); double input blocks Intel
 core/include/core/dsp/requantize.h,123,full32,9,0,NOT VIABLE,"no loop: one scalar evaluation per call, no data volume"
