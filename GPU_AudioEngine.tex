@@ -1,0 +1,44 @@
+% SPDX-License-Identifier: AGPL-3.0-only
+\DocumentMetadata{lang=en}
+\documentclass[mode=man,lang=en,floats=intext]{apa7x}
+\usepackage{fvextra}
+\title{GPU Viability of audio\_engine}
+\shorttitle{GPU viability of audio\_engine}
+\author{Nerio Alvaro Valdez Arroyo}
+\affiliation{Minervarr}
+\authornote{disclosures={No conflict of interest. Measurements and proofs were produced with the help of an AI assistant (Claude) and checked by running the code on an Intel UHD (TGL GT1) and an NVIDIA RTX 3050 Laptop GPU.}}
+\keywords{GPU, Vulkan, viability, Amdahl, Lean 4}
+\begin{abstract}
+We assessed the audio calculations for the GPU. The TPDF dither generator of floatToInt16Dither has a closed jump-ahead form, proved in Lean 4 (iter\_closed, pw\_double, geo\_double), that lets every GPU thread produce its own samples. A compute shader gives 16-bit output identical to the CPU function in 2,429,814 samples on two GPUs. Including the copy it beats the CPU only on the RTX 3050 from $2^{16}$ samples; on the integrated GPU it loses except at $2^{24}$. It is therefore kept as an optional test shader and not wired into the engine.
+\end{abstract}
+\begin{document}
+\maketitle
+We walked the source of audio\_engine (the matching src repository) and classified each calculation. Arithmetic intensity, data dependencies, typical input size and copy cost decide: the machine measures 8.1 GB/s upload and 6.3 GB/s download on the RTX and 2.4 and 2.3 GB/s on the Intel GPU, so a calculation that the CPU does faster than these rates cannot win.
+\section{Viability}
+\begin{apatable}{Candidates and Verdict}{tab:c}
+\footnotesize
+\begin{tabular}{@{}p{3.6cm}p{2.6cm}p{8.4cm}@{}}\toprule
+\textbf{Calculation} & \textbf{Verdict} & \textbf{Reason (measured)} \\ \midrule
+TPDF dither + requantize (audio\_convert.h) & VIABLE (implemented), not integrated & Per-sample independent after the proved jump. Copy-bound: RTX total 0.92 ms against 1.93 ms CPU at $2^{20}$; Intel 4.7 ms against 1.93 ms. \\
+Biquad cascade (IIR) & NOT VIABLE & Sequential recurrence; the affine-scan form is not bit-exact in floating point. CPU 4.6 ns per sample per filter. \\
+Ring buffer, USB packing, SBC framing & NOT VIABLE & Small integer bookkeeping, latency-critical, no intensity. \\
+Requantize from double & NOT VIABLE (Intel) & Input is double and the integrated GPU has no fp64; transfer doubles. \\
+\bottomrule
+\end{tabular}
+\end{apatable}
+\section{Result}
+Measured total time, including upload and download, CPU against GPU (ms):
+\begin{apatable}{Dither on the GPU, Total Time Including Copies (ms)}{tab:t}
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}\toprule
+ & \multicolumn{2}{c}{Intel UHD} & \multicolumn{2}{c}{RTX 3050} \\ \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+$N$ samples & CPU & GPU & CPU & GPU \\ \midrule
+$2^{12}$ & 0.008 & 0.291 & 0.008 & 0.193 \\
+$2^{16}$ & 0.123 & 0.708 & 0.123 & 0.109 \\
+$2^{20}$ & 1.936 & 4.715 & 1.963 & 0.922 \\
+$2^{24}$ & 31.13 & 26.45 & 31.11 & 14.26 \\
+\bottomrule
+\end{tabular}
+\end{apatable}
+The proof is in test-audio-engine/lean/AudioProofs.lean and uses no sorry. It covers the integer model; the float conversion is exact because every numerator has 24 bits, and the shader uses precise operations. Not proved: that the shader equals the model, which gpu\_dither\_test checks on both devices.
+\end{document}
