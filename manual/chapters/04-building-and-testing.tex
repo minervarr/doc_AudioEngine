@@ -35,10 +35,10 @@ The engine needs a C++17 compiler and CMake 3.22 or newer. Table~\ref{tab:prereq
 The unit tests exist only in a Debug configuration, because the root file registers them inside a block that runs when the build type is exactly Debug. The three commands below are the ones used for the reference run; the folder name \texttt{build} is a choice.
 
 \begin{verbatim}
-# three sibling folders: src-audio-engine, doc-audio-engine, test-audio-engine
-git -C src-audio-engine submodule update --init
-python3 src-audio-engine/initialize_files.py
-cmake -S test-audio-engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+# three sibling folders: src_AudioEngine, doc_AudioEngine, test_AudioEngine
+git -C src_AudioEngine submodule update --init
+python3 src_AudioEngine/initialize_files.py
+cmake -S test_AudioEngine -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
 \end{verbatim}
@@ -47,7 +47,7 @@ After the division into three repositories the commands are run from the folder 
 
 In the reference run the first two lines fetched the dependencies and are needed only once. The reference run used no other option; the defaults are \texttt{AUDIO\_ENGINE\_BUILD\_DECODERS=ON} and \texttt{AUDIO\_ENGINE\_BUILD\_TOOLS=ON}. The full tree built in 121 Ninja steps with no error. In the former single repository, without \texttt{-DCMAKE\_BUILD\_TYPE=Debug} no test was built; the test repository defaults to Debug.
 
-The script \texttt{scripts/\allowbreak linux/\allowbreak build.sh} of the repository \texttt{src\_AudioEngine} configures and builds into \texttt{build/\allowbreak linux}, and passes its arguments to CMake, so \verb|src-audio-engine/scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Debug| gives the same tree in that folder. The Android library is built with \verb|platform/android/gradlew assembleRelease|; that command was not run for this manual.
+The script \texttt{scripts/\allowbreak linux/\allowbreak build.sh} of the repository \texttt{src\_AudioEngine} configures and builds into \texttt{build/\allowbreak linux}, and passes its arguments to CMake, so \verb|src_AudioEngine/scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Debug| gives the same tree in that folder. The Android library is built with \verb|platform/android/gradlew assembleRelease|; that command was not run for this manual.
 
 A single test runs with \verb|ctest --test-dir build -R '^NAME$'|, where NAME is the test name. Each of the seven tests is registered with a skip code of 77, the convention of automake: an executable that exits with 77 is reported as skipped. None of the tests needs hardware; only \texttt{audio\_lean\_proofs} can skip, when \texttt{lake} is missing.
 
@@ -82,4 +82,4 @@ On Android, the application links the library that the Gradle project builds and
 
 \section{The Catalogue Checker and the Formal Proofs}
 
-The script \texttt{test\_AudioEngine/\allowbreak tools/\allowbreak check\_test\_catalog.py} is run with \verb|python3 -I test-audio-engine/tools/check_test_catalog.py|. It reads every \verb|add_test(NAME ...)| of the repository's \texttt{CMake\allowbreak Lists.txt} files, expands the names that the loop builds from its variable, and fails when a registered test is not written in code font in Chapter~\ref{ch:catalogue}. Chapter~\ref{ch:catalogue} describes it in full. Two of the seven tests are checks: \texttt{audio\_catalog\_check} runs this script, and \texttt{audio\_lean\_proofs} runs the proof checker, which skips with the code 77 when \texttt{lake} is not installed. Both are described in Chapter~\ref{ch:catalogue}, and the formal proofs in Chapter~\ref{ch:formal}.
+The script \texttt{test\_AudioEngine/\allowbreak tools/\allowbreak check\_test\_catalog.py} is run with \verb|python3 -I test_AudioEngine/tools/check_test_catalog.py|. It reads every \verb|add_test(NAME ...)| of the repository's \texttt{CMake\allowbreak Lists.txt} files, expands the names that the loop builds from its variable, and fails when a registered test is not written in code font in Chapter~\ref{ch:catalogue}. Chapter~\ref{ch:catalogue} describes it in full. Two of the seven tests are checks: \texttt{audio\_catalog\_check} runs this script, and \texttt{audio\_lean\_proofs} runs the proof checker, which skips with the code 77 when \texttt{lake} is not installed. Both are described in Chapter~\ref{ch:catalogue}, and the formal proofs in Chapter~\ref{ch:formal}.

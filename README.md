@@ -1,5 +1,5 @@
 > **Split layout (2026-12-25).** This README described the former single repository `audio_engine`. It is now
-> three siblings: `src-audio-engine` (engine source + build), `doc-audio-engine` (this repo), `test-audio-engine`
+> three siblings: `src_AudioEngine` (engine source + build), `doc_AudioEngine` (this repo), `test_AudioEngine`
 > (tests, benchmark, smoke tools). Paths below are the OLD ones; see CLAUDE.md for the old-to-new table.
 
 # Audio Engine

@@ -40,7 +40,7 @@ $2^{24}$ & 31.13 & 26.45 & 31.11 & 14.26 \\
 \bottomrule
 \end{tabular}
 \end{apatable}
-The proof is in test-audio-engine/lean/AudioProofs.lean and uses no sorry. It covers the integer model; the float conversion is exact because every numerator has 24 bits, and the shader uses precise operations. Not proved: that the shader equals the model, which gpu\_dither\_test checks on both devices.
+The proof is in test_AudioEngine/lean/AudioProofs.lean and uses no sorry. It covers the integer model; the float conversion is exact because every numerator has 24 bits, and the shader uses precise operations. Not proved: that the shader equals the model, which gpu\_dither\_test checks on both devices.
 \section{Classification of Every Calculation}
 Each row is a calculation of the audit with its file and line. Intensity is the arithmetic per byte moved; the copy rates are those measured above.
 \begin{apatable}{Calculation-Level Classification}{tab:l}

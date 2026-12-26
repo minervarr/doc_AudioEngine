@@ -14,10 +14,10 @@ Lean 4 proofs of the dither generator (jump2, and the jump-ahead to any sample),
 \begin{document}
 \maketitle
 \section{Where Things Are}
-The engine lives in three repositories: src-audio-engine (the essential code), test-audio-engine (tests, Lean proofs, benchmarks, optional GPU components) and doc-audio-engine (this repository: documents). In this repository: GPU\_*.tex is the GPU viability report (APA 7); GPU\_INVENTARIO.csv lists every function of the engine with file, line and class; AUDITORIA\_*.tex is the mathematical audit; manual/ is the engine manual with its test catalogue.
-\section{Repository src-audio-engine}
+The engine lives in three repositories: src_AudioEngine (the essential code), test_AudioEngine (tests, Lean proofs, benchmarks, optional GPU components) and doc_AudioEngine (this repository: documents). In this repository: GPU\_*.tex is the GPU viability report (APA 7); GPU\_INVENTARIO.csv lists every function of the engine with file, line and class; AUDITORIA\_*.tex is the mathematical audit; manual/ is the engine manual with its test catalogue.
+\section{Repository src_AudioEngine}
 \subsection{Commits of the session}
-\begin{apatable}{Commits of src-audio-engine}{tab:src}
+\begin{apatable}{Commits of src_AudioEngine}{tab:src}
 \footnotesize
 \begin{tabular}{@{}p{1.3cm}p{1.9cm}p{11.4cm}@{}}\toprule
 \textbf{Commit} & \textbf{Date} & \textbf{Message} \\ \midrule
@@ -30,9 +30,9 @@ The engine lives in three repositories: src-audio-engine (the essential code), t
 \item \texttt{core/\allowbreak{}include/\allowbreak{}core/\allowbreak{}dsp/\allowbreak{}audio\_convert.h}
 \item \texttt{core/\allowbreak{}include/\allowbreak{}core/\allowbreak{}dsp/\allowbreak{}requantize.h}
 \end{itemize}
-\section{Repository test-audio-engine}
+\section{Repository test_AudioEngine}
 \subsection{Commits of the session}
-\begin{apatable}{Commits of test-audio-engine}{tab:test}
+\begin{apatable}{Commits of test_AudioEngine}{tab:test}
 \footnotesize
 \begin{tabular}{@{}p{1.3cm}p{1.9cm}p{11.4cm}@{}}\toprule
 \textbf{Commit} & \textbf{Date} & \textbf{Message} \\ \midrule
@@ -60,9 +60,9 @@ The engine lives in three repositories: src-audio-engine (the essential code), t
 \begin{itemize}
 \item \texttt{CMakeLists.txt}
 \end{itemize}
-\section{Repository doc-audio-engine}
+\section{Repository doc_AudioEngine}
 \subsection{Commits of the session}
-\begin{apatable}{Commits of doc-audio-engine}{tab:doc}
+\begin{apatable}{Commits of doc_AudioEngine}{tab:doc}
 \footnotesize
 \begin{tabular}{@{}p{1.3cm}p{1.9cm}p{11.4cm}@{}}\toprule
 \textbf{Commit} & \textbf{Date} & \textbf{Message} \\ \midrule
@@ -90,7 +90,7 @@ The engine lives in three repositories: src-audio-engine (the essential code), t
 \item \texttt{manual/\allowbreak{}chapters/\allowbreak{}05-test-catalogue.tex}
 \end{itemize}
 \section{How to Reproduce}
-Build and run from a build directory under /home/nerio/pkg\_t30 (never in /tmp): \texttt{cmake -S test-audio-engine -B build \&\& cmake --build build \&\& ctest --test-dir build}. The optional GPU tests need the sibling src-vulkan-compute-engine and glslc (or slangc for the font engine); they skip with exit code 77 without a Vulkan device. The Lean proofs are in test-audio-engine/lean (\texttt{lake build}); they contain no sorry.
+Build and run from a build directory under /home/nerio/pkg\_t30 (never in /tmp): \texttt{cmake -S test_AudioEngine -B build \&\& cmake --build build \&\& ctest --test-dir build}. The optional GPU tests need the sibling src_VkCompute and glslc (or slangc for the font engine); they skip with exit code 77 without a Vulkan device. The Lean proofs are in test_AudioEngine/lean (\texttt{lake build}); they contain no sorry.
 \section{What Is Proved and What Is Not}
 Proved: statements about exact models (integers, bit-vectors, lists), stated in the comments of each Lean file. Not proved: IEEE-754 behaviour of the real float code, that each C++ or shader equals its Lean model (the tests compare them on the inputs listed in the test catalogue), driver behaviour, and any device other than the two tested.
 \section{Decisions}

@@ -5,23 +5,23 @@ kept as it was and uses the OLD paths; translate them with this table.
 
 | Old path (audio_engine) | New location |
 |---|---|
-| `core/ api/ backends/ cmake/ platform/ scripts/ third_party/{flac,libusb,*-config}` `CMakeLists.txt initialize_files.py manifest.json LICENSE .gitmodules` | `src-audio-engine/` (same relative path) |
-| `tests/ tools/` (dsp_null_test, dsp_bench, a2dp_sbc_test, requantize_test, ring_buffer_test, nava_decoder_test, smoke tools, `check_test_catalog.py`, `lean_check.sh`) | `test-audio-engine/` (same relative path) |
-| `docs/*` (manual, baseline, E3_inventory.tex) | `doc-audio-engine/` (without the `docs/` level: `manual/`, `baseline/`) |
-| `proofs/` (Lean, AeProofs) | `doc-audio-engine/proofs/` |
-| `CLAUDE.md`, `README.md`, `scripts/linux/README.md`, `third_party/README.md` | `doc-audio-engine/` (`notes/` for the last two) |
+| `core/ api/ backends/ cmake/ platform/ scripts/ third_party/{flac,libusb,*-config}` `CMakeLists.txt initialize_files.py manifest.json LICENSE .gitmodules` | `src_AudioEngine/` (same relative path) |
+| `tests/ tools/` (dsp_null_test, dsp_bench, a2dp_sbc_test, requantize_test, ring_buffer_test, nava_decoder_test, smoke tools, `check_test_catalog.py`, `lean_check.sh`) | `test_AudioEngine/` (same relative path) |
+| `docs/*` (manual, baseline, E3_inventory.tex) | `doc_AudioEngine/` (without the `docs/` level: `manual/`, `baseline/`) |
+| `proofs/` (Lean, AeProofs) | `doc_AudioEngine/proofs/` |
+| `CLAUDE.md`, `README.md`, `scripts/linux/README.md`, `third_party/README.md` | `doc_AudioEngine/` (`notes/` for the last two) |
 | `git_wrapper` (binary tracked in the old repo) | not copied; use the system `/usr/bin/git_wrapper` |
 
 Build and test now (siblings in one folder):
 ```
-git -C src-audio-engine submodule update --init         # libusb + libFLAC
-python3 src-audio-engine/initialize_files.py            # mpg123 + LAME (MP3)
-cmake -S test-audio-engine -B build -G Ninja            # Debug by default; add -DAE_NAVA_DIR=<musicAudioCreator> for nava_decoder_test
+git -C src_AudioEngine submodule update --init         # libusb + libFLAC
+python3 src_AudioEngine/initialize_files.py            # mpg123 + LAME (MP3)
+cmake -S test_AudioEngine -B build -G Ninja            # Debug by default; add -DAE_NAVA_DIR=<musicAudioCreator> for nava_decoder_test
 cmake --build build && ctest --test-dir build --output-on-failure
 ```
-`test-audio-engine` finds the engine via cache variable `AE_SRC_DIR` (default `../src-audio-engine`) and
-this repository via `AE_DOC_DIR` (default `../doc-audio-engine`). The engine alone: `cmake -S src-audio-engine`.
-Consumers set `AE_NAVA_DIR`/engine path to `src-audio-engine` instead of `audio_engine`.
+`test_AudioEngine` finds the engine via cache variable `AE_SRC_DIR` (default `../src_AudioEngine`) and
+this repository via `AE_DOC_DIR` (default `../doc_AudioEngine`). The engine alone: `cmake -S src_AudioEngine`.
+Consumers set `AE_NAVA_DIR`/engine path to `src_AudioEngine` instead of `audio_engine`.
 
 ---
 
