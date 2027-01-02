@@ -36,7 +36,7 @@ Table~\ref{tab:audit} lists the calculations, the findings and what was done abo
   \texttt{core/\allowbreak{}dsp/\allowbreak{}dither.h:78-79, 134-135} & \texttt{next() - next()} in the TPDF quantisers & Own & FINDING 4: the two operands are evaluated in an order the C++ standard leaves unspecified; swapping them flips the sign of the dither. The output is statistically the same but not byte-identical across compilers. Pinned today by \texttt{dsp\_\allowbreak{}null\_\allowbreak{}test} on one compiler. Unchanged. \\
   \texttt{backends/\allowbreak{}alsa/\allowbreak{}alsa\_\allowbreak{}format.h:9-36} & bit depth to ALSA format and back & Own, table & A bijection on 16, 24 and 32 bits; anything else maps to unknown. \\
   \texttt{core/\allowbreak{}buffer/\allowbreak{}ring\_\allowbreak{}buffer.h, backends/\allowbreak{}usb/\allowbreak{}usb\_\allowbreak{}pack.h, backends/\allowbreak{}bluetooth/\allowbreak{}a2dp\_\allowbreak{}sbc.cpp} & ring indices, USB packing, SBC and RTP fields & Own & Covered by the existing proofs (indices stay in range, pack and unpack are inverse, big-endian RTP fields). \\
-  \texttt{backends/\allowbreak{}flac, mp3, dsd, nava} & decoders and encoders & Wrapper & Arithmetic is in libFLAC, mpg123, LAME and the Nava renderer; not audited. \\
+  \texttt{backends/\allowbreak{}flac, mp3, dsd, nava} & decoders and encoders & Wrapper & Arithmetic is in libFLAC, mpg123 and the Nava renderer; not audited. \\
   \bottomrule
   \end{tabular}
   \tablenote{Line numbers refer to the files after the optimisation. Wrapper = third-party arithmetic, only the wrapper was read.}

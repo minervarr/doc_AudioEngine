@@ -122,21 +122,20 @@ Dir & Library & License & How it gets here \\
 \texttt{libusb/} & libusb & LGPL-2.1 & git submodule (\texttt{git\ submodule\ update\ -\/-init}) \\
 \texttt{flac/} & libFLAC & BSD-3-Clause & git submodule (\texttt{git\ submodule\ update\ -\/-init}) \\
 \texttt{mpg123/} & libmpg123 (MP3 decode) & LGPL-2.1 & \textbf{downloaded} by \texttt{initialize\_files.py} --- \emph{not committed} \\
-\texttt{lame/} & LAME / libmp3lame (MP3 encode) & LGPL & \textbf{downloaded} by \texttt{initialize\_files.py} --- \emph{not committed} \\
-\texttt{mpg123-config/}, \texttt{lame-config/} & --- & --- & committed: the build-generated \texttt{config.h} for the above \\
+\texttt{mpg123-config/} & --- & --- & committed: the build-generated \texttt{config.h} for libmpg123 \\
 \end{longtable}
 }
 
-\subsection{MP3 libraries are fetched, not committed}\label{mp3-libraries-are-fetched-not-committed}
+\subsection{The MP3 library is fetched, not committed}\label{mp3-libraries-are-fetched-not-committed}
 
-mpg123 and LAME have \textbf{no official Git repository} (upstream is SVN + release
+mpg123 has \textbf{no official Git repository} (upstream is SVN + release
 tarballs), so a submodule from the real source is impossible and committing a
-third-party mirror would defeat "latest from \emph{its} source". Instead their source
+third-party mirror would defeat "latest from \emph{its} source". Instead its source
 is downloaded on demand:
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ExtensionTok{python3}\NormalTok{ initialize\_files.py          }\CommentTok{\# fetch mpg123 + LAME into third\_party/}
+\ExtensionTok{python3}\NormalTok{ initialize\_files.py          }\CommentTok{\# fetch mpg123 into third\_party/}
 \ExtensionTok{python3}\NormalTok{ initialize\_files.py }\AttributeTok{{-}{-}check}  \CommentTok{\# report presence}
 \ExtensionTok{python3}\NormalTok{ initialize\_files.py }\AttributeTok{{-}{-}clean}  \CommentTok{\# remove the downloaded trees}
 \end{Highlighting}
@@ -144,7 +143,7 @@ is downloaded on demand:
 
 Run it \textbf{once after cloning} (and after a version pin changes). The tarballs are
 sha256-verified before extraction, and only the library subset is kept --- never
-the GPL \texttt{mpg123}/\texttt{lame} command-line tools. The Android CMake build hard-errors
+the GPL \texttt{mpg123} command-line tools. The Android CMake build hard-errors
 with this instruction if the source is missing. Version pins, URLs, checksums,
 and update steps all live in \texttt{initialize\_files.py}.
 

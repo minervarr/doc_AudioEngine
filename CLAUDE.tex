@@ -102,7 +102,7 @@ Build and test now (siblings in one folder):
 
 \begin{verbatim}
 git -C src_AudioEngine submodule update --init         # libusb + libFLAC
-python3 src_AudioEngine/initialize_files.py            # mpg123 + LAME (MP3)
+python3 src_AudioEngine/initialize_files.py            # mpg123 (MP3 decode)
 cmake -S test_AudioEngine -B build -G Ninja            # Debug by default; add -DAE_NAVA_DIR=<musicAudioCreator> for nava_decoder_test
 cmake --build build && ctest --test-dir build --output-on-failure
 \end{verbatim}
@@ -138,7 +138,7 @@ AAudio (Android) and WASAPI (Windows) follow.
 
 \begin{verbatim}
 git submodule update --init --recursive    # libusb + libFLAC (submodules)
-python3 initialize_files.py                 # fetch mpg123 + LAME (MP3, not committed)
+python3 initialize_files.py                 # fetch mpg123 (MP3 decode, not committed)
 scripts/linux/build.sh                 # desktop: cmake+ninja -> build/linux/
 scripts/windows/build.ps1              # desktop Windows (parked) -> build/windows/
 platform/android/gradlew assembleRelease   # Android AAR -> build via Gradle
@@ -160,7 +160,7 @@ against glibc over every IEEE tie plus 10M random doubles. Convention matches
 \texttt{core/tests/*.cc} in vk\_canvas: plain \texttt{assert()}, \texttt{\#undef\ NDEBUG}, no framework.
 
 \textbf{First-time setup:} run \texttt{git\ submodule\ update\ -\/-init} (libusb, libFLAC) and
-\texttt{python3\ initialize\_files.py} (downloads mpg123 + LAME --- their source is \emph{not}
+\texttt{python3\ initialize\_files.py} (downloads mpg123 --- its source is \emph{not}
 committed; see \texttt{third\_party/README.md}). The Android build hard-errors with the
 fetch instruction if the MP3 source is absent.
 
@@ -201,8 +201,7 @@ and the decoder seam. Backends implement these; the engine orchestrates them.
     \texttt{backends/} --- OS/library-specific IO. \texttt{usb/} \texttt{alsa/} \texttt{jack/}
     \texttt{bluetooth/} (desktop), \texttt{aaudio/} \texttt{mediacodec/} (Android), \texttt{wasapi/}
     (Windows, parked), \texttt{dsd/} (DFF/DSF + DoP), \texttt{flac/} (native FLAC decode +
-    encode via vendored libFLAC), \texttt{mp3/} (native MP3 decode via libmpg123 +
-    encode via LAME).
+    encode via vendored libFLAC), \texttt{mp3/} (native MP3 decode via libmpg123).
     \texttt{bluetooth/} is A2DP from the SOURCE side and is the one backend that
     registers a service on the system: it publishes its own
     \texttt{org.bluez.MediaEndpoint1} over sd-bus, negotiates SBC, encodes with
@@ -308,24 +307,23 @@ and the decoder seam. Backends implement these; the engine orchestrates them.
   Play\textquotesingle s floor since 2019, and it sidesteps libFLAC\textquotesingle s 32-bit fseeko quirk.
   libFLAC is kept pristine (configured only via CMake cache vars, never patched).
 \item
-  \textbf{Phase 2.6 ✅} --- Native MP3 via vendored \textbf{libmpg123} (LGPL-2.1, decode) +
-  \textbf{LAME/libmp3lame} (LGPL, encode). Same motive as FLAC: MP3 escapes the
-  per-OEM \texttt{AMediaCodec} lottery and decodes identically everywhere. \texttt{Mp3Decoder}
-  forces signed-16 out (MP3 is lossy 16-bit, so no USB-24/dither path);
-  magic-sniffed in \texttt{make\_decoder} (ID3 or a Layer-III frame header, conservative
-  to never steal ADTS-AAC, with a MediaCodec fallback). \texttt{Mp3Encoder} (LAME VBR
-  \textasciitilde V2) adds MP3 to the recorder via \texttt{ae\_recorder\_create(ae\_rec\_codec)} --- ABI v5.
-  Neither mpg123 nor LAME has an official Git repo, and their source is \textbf{not
-  committed} --- \texttt{initialize\_files.py} (pure-stdlib, cross-platform) downloads the
-  pinned official release tarballs (mpg123 1.32.10, LAME 3.100), sha256-verifies
-  them, and extracts only the needed subset into \texttt{third\_party/\{mpg123,lame\}/}
+  \textbf{Phase 2.6 ✅} --- Native MP3 via vendored \textbf{libmpg123} (LGPL-2.1, decode).
+  Same motive as FLAC: MP3 escapes the per-OEM \texttt{AMediaCodec} lottery and
+  decodes identically everywhere. \texttt{Mp3Decoder} forces signed-16 out (MP3 is
+  lossy 16-bit, so no USB-24/dither path); magic-sniffed in \texttt{make\_decoder}
+  (ID3 or a Layer-III frame header, conservative to never steal ADTS-AAC, with a
+  MediaCodec fallback). LAME/libmp3lame (the MP3 encoder) was removed: recording
+  supports FLAC only. libmpg123 has no official Git repo, and its source is
+  \textbf{not committed} --- \texttt{initialize\_files.py} (pure-stdlib, cross-platform)
+  downloads the pinned official release tarball (mpg123 1.32.10), sha256-verifies
+  it, and extracts only the needed subset into \texttt{third\_party/mpg123/}
   (gitignored). \textbf{Run \texttt{python3\ initialize\_files.py} once after cloning} --- the
-  cmake helpers hard-error with that instruction if the source is absent. Their
+  cmake helper hard-errors with that instruction if the source is absent. Its
   autotools-generated \texttt{config.h} \textbf{is} committed, outside the downloaded tree in
-  \texttt{third\_party/\{mpg123,lame\}-config/android/}, and the build uses
-  \texttt{cmake/ae\_mpg123.cmake} / \texttt{ae\_lame.cmake} (the \texttt{ae\_libusb.cmake} pattern). The
-  version pins + update steps live in \texttt{initialize\_files.py}. Only libmpg123/
-  libmp3lame are compiled --- never the GPL CLI tools.
+  \texttt{third\_party/mpg123-config/android/}, and the build uses
+  \texttt{cmake/ae\_mpg123.cmake} (the \texttt{ae\_libusb.cmake} pattern). The version
+  pin + update steps live in \texttt{initialize\_files.py}. Only libmpg123 is
+  compiled --- never the GPL CLI tools.
 \item
   \textbf{Phase 3 (parked)} --- Windows WASAPI backend behind the same interfaces.
 \end{itemize}

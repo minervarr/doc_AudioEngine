@@ -66,12 +66,12 @@ Table~\ref{tab:backends} lists every folder under \texttt{backends/\allowbreak }
   \addlinespace
   \texttt{flac} & \texttt{FlacDecoder} and \texttt{FlacEncoder} over the vendored libFLAC. & Target \texttt{ae\_flac}, built when \texttt{third\_party/\allowbreak flac} is not empty. \\
   \addlinespace
-  \texttt{mp3} & \texttt{Mp3Decoder} over libmpg123, which always emits signed 16-bit samples, and \texttt{Mp3Encoder} over LAME. & Target \texttt{ae\_mp3} (decoder only) when the mpg123 source has been fetched. The encoder is compiled by the Android project, not by the root build file. \\
+  \texttt{mp3} & \texttt{Mp3Decoder} over libmpg123, which always emits signed 16-bit samples. & Target \texttt{ae\_mp3}, built when the mpg123 source has been fetched. \\
   \addlinespace
   \texttt{wasapi} & A README only. & Not built. \\
 \end{apalongtable}
 
-Three statements in the table were checked on purpose. First, the \texttt{ae\_usb} target compiles only the driver, so on Linux the desktop tools use the driver and the thin adapter in \texttt{usb\_io.h}, and the sink that the engine uses is not built there. Second, the \texttt{ae\_mp3} target of the root build file lists only \texttt{mp3\_decoder.cpp}; \texttt{mp3\_encoder.cpp} appears only in the Android project, so a desktop program cannot link the MP3 encoder through the root build file today. Third, the FLAC encoder follows the same pattern: the root target \texttt{ae\_flac} compiles only \texttt{flac\_decoder.cpp}.
+Three statements in the table were checked on purpose. First, the \texttt{ae\_usb} target compiles only the driver, so on Linux the desktop tools use the driver and the thin adapter in \texttt{usb\_io.h}, and the sink that the engine uses is not built there. Second, the \texttt{ae\_mp3} target compiles only \texttt{mp3\_decoder.cpp}; the MP3 encoder (LAME) was removed, so recording is FLAC-only. Third, the FLAC encoder follows the same pattern: the root target \texttt{ae\_flac} compiles only \texttt{flac\_decoder.cpp}.
 
 \subsection{Backend Rules}
 The repository states four rules, and the code follows them in the files that were read. A backend is the only place that includes its library's header. A backend implements the core interfaces and the core never includes a backend. JACK must be the real jack2 library and never the PipeWire one. And the Bluetooth backend owns the stream: one A2DP transport exists per device, owned by whoever registered the endpoint that BlueZ configured, so when a sound server holds the headphones the backend reports that fact instead of streaming into nothing.
